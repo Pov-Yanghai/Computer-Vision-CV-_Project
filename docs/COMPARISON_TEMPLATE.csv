@@ -1,0 +1,6 @@
+model,checkpoint_or_version,training_sources,normalization,tokenization,test_split,test_count,CER,WER,exact_match,notes
+SAR,,,,NFC+remove-ZWSP+collapse-whitespace,Unicode code points / whitespace words,CADT test,,,,
+TrOCR,,,,NFC+remove-ZWSP+collapse-whitespace,Unicode code points / whitespace words,CADT test,,,,
+Fine-tuned Khmer OCR,,,,NFC+remove-ZWSP+collapse-whitespace,Unicode code points / whitespace words,CADT test,,,,
+CNN+CTC,,,,NFC+remove-ZWSP+collapse-whitespace,Unicode code points / whitespace words,CADT test,,,,
+

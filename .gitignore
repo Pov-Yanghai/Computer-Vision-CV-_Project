@@ -1,0 +1,17 @@
+# Private course data must never be committed
+data/raw/
+data/processed/
+data/manifests/
+khmer_hw_ocr_v1.0_gold/
+**/khmer_hw_ocr_v1.0_gold/
+
+# Generated artifacts
+outputs/
+checkpoints/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.pytest_cache/
+
