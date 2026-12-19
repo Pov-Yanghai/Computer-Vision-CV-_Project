@@ -93,3 +93,43 @@ CER uses the character-level edit distance over normalized Unicode code points, 
 The vocabulary, optimizer and model state, best epoch, and validation CER are saved in the best checkpoint, the per-epoch history is saved to `training_history.csv`, and the checkpoint is rejected at load time if its character set does not match the current one. Random seeds are not fixed, so repeated runs can differ slightly. Variable-width images are right-padded with white to a width divisible by 4, resized by height with the aspect ratio preserved, and never cropped; each image's CTC input length is its own width divided by 4 because the network reduces the width by a factor of 4. Only greedy decoding is used, with no beam search or language model. Symbols outside the pretrained vocabulary cannot be recognized. The model reads one text line per image and does not find or split lines in a full page. Results depend on the pretrained base model and the size of the training split.
 
 Base model and architecture credit: MengHeang, `mengheang/khmer-handwritten-ocr` on Hugging Face.
+
+# Khmer handwritten line OCR with CNN + CTC
+
+This notebook contains a PyTorch implementation of a CNN + CTC line recognizer for Khmer handwritten text, structured as a faster Google Colab workflow (Khmer Handwritten Line OCR: CNN + CTC (Colab, faster version)). Splits are enforced strictly: train fits the model, val drives CER-based checkpoint selection and early stopping, and test is reserved for final evaluation.
+
+## Private CADT data
+
+The course dataset is expected from a local archive (khmer_hw_ocr_v1.0_gold.zip, extracted to /content/khmer_ocr_data/khmer_hw_ocr_v1.0_gold by default, or optionally loaded from Google Drive via USE_DRIVE = True). Keep raw data private and out of public commits.
+
+In the notebook run, the dataset contains 1,606 train, 194 val, and 217 test lines. Split-integrity assertions verify that no path, writer_id, or page_id is shared across train, val, and test.
+
+## Setup and commands
+
+The notebook assumes a Google Colab environment with PyTorch preinstalled (no pip install torch step) and expects a CUDA GPU runtime (Runtime -> Change runtime type -> T4 GPU). Run the cells sequentially from top to bottom:
+
+1. Runtime & seed check: Verifies torch.cuda.is_available(), sets SEED = 42, and selects DEVICE.
+2. Archive extraction: Extracts khmer_hw_ocr_v1.0_gold.zip once per session and validates train/val/test/metadata.csv.
+3. Hyperparameters & width scaling: Configures IMG_H = 64, MAX_W = 1024, BATCH_SIZE = 16, LR = 1e-3, WEIGHT_DECAY = 1e-2, TARGET_CER = 0.10, and RESUME = True. If no GPU is detected, CH_SCALE falls back from 1.0 to 0.5 and MAX_EPOCHS is capped to 150 (with MIN_EPOCHS = 30 and STOP_PATIENCE = 20).
+4. Split loading & vocabulary: Normalizes transcriptions with Unicode NFC, checks split disjointness, builds the character vocabulary from train only (BLANK = 0, NUM_CLASSES = 157 in the observed run), and reports any unseen characters in val/test.
+5. Caching, normalization & batching: Decodes, height-resizes, and normalizes images once into RAM as uint8, then trains with width-bucketed batches (BucketBatchSampler) and GPU CTC loss.
+6. Self-test & training loop: Runs a quick memorization check (64 lines) before full training with warmup, plateau LR halving, target-CER stopping, and checkpoint saving under CKPT_DIR.
+
+During training, two checkpoints are maintained in CKPT_DIR:
+1. best_cnn_ctc.pt — best validation CER checkpoint
+2. last_cnn_ctc.pt — latest epoch checkpoint for resuming (RESUME = True)
+
+## Image preprocessing, augmentation, and decoding
+
+Images are converted to grayscale (L), resized with aspect ratio preserved to IMG_H = 64 (capped at MAX_W = 1024), background-flattened via morphological closing (grey_closing) and Gaussian smoothing, contrast-stretched, and inverted so ink is near 1.0 and paper is near 0.0. Cached uint8 lines reduce repeated disk and resize overhead; BucketBatchSampler groups lines of similar width, and collate pads batch widths to a multiple of 4.
+
+During training, images undergo random horizontal scaling (0.85x–1.15x), RandomAffine (rotation, translation, scale, and shear with fill=0), light GaussianBlur, and contrast scaling (0.75x–1.25x).
+
+For tokenization and decoding, text is NFC-normalized and encoded per character against char2idx built from the training split only (any characters absent from train are dropped during target encoding). Inference uses greedy CTC collapse (decode_greedy) to merge repeated non-blank labels and strip BLANK = 0. Model selection is driven by validation CER.
+
+## Reproducibility and limitations
+
+SEED = 42, hyperparameters, and both best (best_cnn_ctc.pt) and latest (last_cnn_ctc.pt) checkpoints are saved in CKPT_DIR to support reproducible runs and resumption via RESUME = True.
+1. CPU fallback: Running without CUDA shrinks model width (CH_SCALE = 0.5) and slows epochs substantially; GPU execution is strongly recommended.
+2. Vocabulary coverage: Because encode filters to char2idx built from train only, any unseen characters in val or test are omitted during target encoding.
+3. Pipeline scope: Unlike multi-experiment repository pipelines, this notebook operates directly on the three CADT split CSVs (metadata.csv) and does not include external dataset importers (import_external.py), multi-experiment manifests (A/B/C), or separate CLI evaluation scripts (evaluate.py / evaluate_comprehensive.py). Exact final test metrics and post-training cells are not populated in this excerpt.
