@@ -1,0 +1,14 @@
+\chapter{Literature Review}
+
+\section{Image-based sequence recognition}
+Image-based text recognition must preserve the horizontal ordering of characters while accommodating variable-length transcriptions. CRNN demonstrated an end-to-end pipeline that joins convolutional feature extraction, sequence modeling, and transcription without requiring character-level image segmentation \citep{shi2015crnn}. Connectionist Temporal Classification (CTC) is a common sequence-alignment objective in this family, whereas the project considered here uses token-level cross-entropy with an autoregressive decoder. These approaches are related in task but differ in alignment, decoding, and training assumptions.
+
+\section{Residual visual encoders}
+Residual learning introduces shortcut connections that facilitate optimization of deep convolutional networks \citep{he2016deep}. The project's ResNet-18 is initialized from ImageNet weights and adapted from three-channel input to grayscale by averaging the RGB first-convolution weights. The implementation retains the stem and the first two residual stages, then projects the resulting 128-channel map to 256 channels. It therefore uses a ResNet-derived spatial encoder, not the full classifier head used for ImageNet classification.
+
+\section{Attention-based recognition}
+SAR is an encoder-decoder recognizer that combines a convolutional representation, two-dimensional attention, and an LSTM to read irregular text \citep{li2019sar}. This is directly relevant to the repository's architecture: the model computes a spatial context at each prediction step, conditions its recurrent state on that context and the preceding token, and outputs a distribution over the vocabulary. The decoder's autoregressive nature makes inference behavior, termination, and maximum output length important parts of evaluation.
+
+\section{Evaluation comparability}
+STR comparisons are sensitive to data, preprocessing, training, and decoding protocol; a comparison is meaningful only when these are controlled \citep{baek2019comparison}. The available outputs include a legacy SAR checkpoint, but its stored encoder keys do not match the currently available implementation and the legacy module definitions are absent. It is consequently excluded from numerical comparisons. In addition, this project's handwritten Khmer line data differs from common natural-scene word benchmarks, so published benchmark scores are cited for methodological context only and are not compared as if measured on the same task.
+

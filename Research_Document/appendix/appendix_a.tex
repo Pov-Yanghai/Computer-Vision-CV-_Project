@@ -1,0 +1,8 @@
+\chapter{Reproducibility Details}
+\label{app:reproducibility}
+
+The experiment can be traced to \texttt{configs/resnet18.yaml}, \texttt{src/models/sar/encoder.py}, \texttt{src/models/sar/decoder.py}, \texttt{src/data/preprocessing.py}, \texttt{src/training/engine.py}, and \texttt{scripts/evaluate\_comprehensive.py}. The report's numerical test results are transcribed from \texttt{outputs/sar\_resnet18/evaluation/evaluation\_results.json} and the accompanying \texttt{evaluation\_report.md}; training-curve values are from \texttt{outputs/sar\_resnet18/history.json}.
+
+The evaluation metadata records seed 42, greedy autoregressive decoding, batch size 1, no test-time augmentation, NFC normalization, removal of U+200B, and whitespace collapsing. CER is computed from Unicode code points and WER from whitespace-delimited words using corpus edit counts. Inference latency includes host-to-device transfer and prediction but excludes image loading and warm-up. The comprehensive evaluator reports train, validation, and test inferences; the test partition has 217 lines.
+
+The report did not rerun training or modify any source experiment file. The result folder contains copied visualizations only. The original course dataset and checkpoint binaries are intentionally not copied into this Overleaf project.

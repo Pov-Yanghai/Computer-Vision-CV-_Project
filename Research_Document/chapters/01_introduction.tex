@@ -1,0 +1,20 @@
+\chapter{Introduction}
+
+\section{Background}
+Text recognition from images is commonly formulated as a mapping from a text-bearing image to an ordered sequence of symbols. In scene text recognition (STR), the input is typically text embedded in a natural scene; handwritten line recognition is a related but distinct setting in which writer style, connected strokes, and character composition are prominent sources of variation. The project examined here recognizes cropped Khmer handwritten text lines rather than detecting text regions in full scene images. Accordingly, its results should not be read as a benchmark result for general scene text recognition.
+
+Modern recognizers often combine visual feature extraction with sequence prediction. Residual convolutional networks provide a reusable visual backbone \citep{he2016deep}; sequence models such as CRNN combine convolutional features and recurrent transcription \citep{shi2015crnn}. The project's implementation instead uses the attention-based SAR design, which predicts one character at a time while attending to spatial locations in the encoded line image \citep{li2019sar}.
+
+\section{Project objective}
+This report characterizes the repository's ResNet-18 + SAR experiment using its checked-in configuration, code, training history, and comprehensive evaluation outputs. The aim is empirical documentation: describe the implemented pipeline, report the measured validation and test outcomes, and identify the gaps that prevent a stronger claim. No new training run or unrecorded result is presented.
+
+\section{Research questions}
+\begin{enumerate}[label=\textbf{RQ\arabic*.}]
+  \item What model, preprocessing, data split, and optimization choices define the current ResNet-18 + SAR experiment?
+  \item How does the saved checkpoint perform on the recorded independent test split under the project's autoregressive evaluation procedure?
+  \item What failure modes and reproducibility limitations are visible in the actual artifacts?
+\end{enumerate}
+
+\section{Scope and contributions}
+The scope is limited to the local CADT Khmer handwritten-line experiment and its saved ResNet-18 + SAR checkpoint. The report contributes (i) a code-grounded description of the architecture and training protocol, (ii) an audit of the recorded evaluation metrics and plots, and (iii) a candid assessment of limitations and follow-up work. It does not claim a new architecture, a comparison against contemporary STR systems, or generalization to natural-scene text.
+

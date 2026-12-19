@@ -1,0 +1,20 @@
+\chapter{Discussion}
+
+\section{Interpretation}
+The central finding is not a small performance gap but a failed recognition outcome: test CER exceeds 2, WER exceeds 11, and exact-sequence accuracy is zero. The evaluation report's selected examples contain repeated short phrases and long outputs, consistent with the very high insertion-driven edit rates and with 24 test predictions reaching the maximum decode length. Therefore, the current checkpoint should not be deployed or described as a usable Khmer handwriting recognizer.
+
+The falling teacher-forced loss does not contradict poor autoregressive transcription. During training and validation loss computation, the decoder is conditioned on reference tokens; at inference, each predicted token conditions the next step. Errors can compound in this feedback loop. In addition, the greedy validation CER in the saved history is noisy, and its minimum at epoch 2 does not correspond numerically to the comprehensive report's later validation CER. A rerun with a pinned environment, deterministic data pipeline, and checkpoint-level metric audit is needed to explain that discrepancy.
+
+\section{Limitations}
+\begin{itemize}
+  \item The evaluation covers one local handwritten Khmer line dataset and does not establish performance on natural-scene text, other scripts, writers, or public STR benchmarks.
+  \item The available original-SAR checkpoint cannot be faithfully loaded using the current encoder implementation. The evaluation explicitly marks the baseline comparison as not evaluated; no comparative claim is made.
+  \item The checkpoint is selected very early (epoch 2) despite a configured limit of 100 epochs. The recorded history spans 17 epochs, and the model-selection metric and later evaluation metric should be reconciled in a controlled rerun.
+  \item Vocabulary coverage is incomplete: unknown grapheme units account for 1.37\% of test units. Tokenizer and normalization behavior can therefore impose a ceiling independent of visual feature quality.
+  \item CER/WER are micro-averaged and insertion-sensitive; their values above 1 are valid edit ratios but can be unintuitive. The report also includes aligned character accuracy and exact-line accuracy to clarify impact.
+  \item Timing is measured on one GPU with batch size 1 and is not a hardware-independent throughput claim.
+\end{itemize}
+
+\section{Recommended next experiments}
+Before architecture changes, verify the run end to end: reload the exact selected checkpoint, recompute training-history and validation metrics with one evaluator, and test that the saved vocabulary, manifests, decoder termination, and normalization are identical. Then inspect loss targets and generated strings on a small manually reviewed validation subset, add output-length and EOS diagnostics, and validate the optimizer/scheduler and early-stopping behavior. Use a stronger, explicitly reported training/validation protocol and retain the test set for a single final evaluation. Only after a stable baseline is obtained should comparisons be made against CTC/CRNN and other recognizers under identical data and preprocessing. Any improvement should be measured on the same writer-disjoint splits with CER, WER, exact-line accuracy, and uncertainty or repeated-seed analysis.
+

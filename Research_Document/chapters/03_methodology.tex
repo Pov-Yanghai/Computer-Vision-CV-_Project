@@ -1,0 +1,32 @@
+\chapter{Research Methodology}
+
+\section{Task formulation}
+Given a grayscale line image \(X\) and a vocabulary \(\mathcal{V}\), the recognizer predicts an ordered character sequence \(\hat{Y}=(\hat{y}_1,\ldots,\hat{y}_T)\). The saved model generates each token greedily from the conditional distribution given the image and the previously generated tokens, and stops at the end-of-sequence token or the configured maximum of 256 decoding steps.
+
+\section{Visual encoder}
+The input is resized to 96 pixels high while preserving its aspect ratio. The ResNet-18 stem and residual layers 1--2 produce a spatial map at approximately one-eighth of the input height and width. A \(1\times1\) convolution, batch normalization, and ReLU project the 128 feature channels to 256. The pretrained RGB stem is converted to one input channel by taking the mean of the three pretrained input-channel kernels. The classification head and later ResNet stages are not used.
+
+\section{Attention decoder}
+At each decoding step, additive two-dimensional attention scores spatial feature locations using the current LSTM hidden state. The weighted feature context is concatenated with the embedding of the previous token and passed through an LSTM cell. A linear classifier over the concatenated hidden state and context yields vocabulary logits. Training uses teacher forcing with ratio 1.0; inference uses greedy autoregressive predictions without teacher forcing. This distinction is important because the teacher-forced validation loss is not an autoregressive recognition metric.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/architecture/model_architecture.tex}
+  \caption{Implemented ResNet-18 + SAR pipeline. The decoder attends to the spatial feature map at each autoregressive output step.}
+  \label{fig:architecture}
+\end{figure}
+
+\section{Text and image preprocessing}
+Images are converted to grayscale, resized to height 96 with Lanczos interpolation, and normalized so dark ink maps to positive values and the light background to negative values. Widths above 2,048 pixels after resizing are rejected rather than cropped. Variable-width images are right-padded within a batch. For training, contrast and brightness perturbations are independently applied with the configured probabilities; validation and evaluation do not use augmentation.
+
+Transcriptions are Unicode NFC-normalized, zero-width spaces are removed, and consecutive whitespace is collapsed. The tokenizer is built from training labels. The comprehensive evaluation computes CER over normalized Unicode code points and WER over whitespace-delimited words. The vocabulary contains 1,111 tokens including special tokens; measured out-of-vocabulary grapheme-unit rates were 0.92\% for validation and 1.37\% for test.
+
+\section{Metrics}
+Let \(d_c\) and \(d_w\) be Levenshtein edit distances over reference characters and whitespace-delimited words, respectively. Corpus metrics are
+\begin{equation}
+  \mathrm{CER} = \frac{\sum_i d_c(Y_i,\hat{Y}_i)}{\sum_i |Y_i|},
+  \qquad
+  \mathrm{WER} = \frac{\sum_i d_w(Y_i,\hat{Y}_i)}{\sum_i |W_i|},
+\end{equation}
+where \(W_i\) is the reference word sequence. Both are micro-averaged over the corpus and can exceed 1 when insertions are numerous. Aligned character accuracy is the number of exact character matches in a deterministic minimum-edit alignment divided by the number of reference characters; it is not generally equal to \(1-\mathrm{CER}\). Exact-sequence accuracy is the fraction of samples whose normalized prediction equals its normalized reference exactly.
+

@@ -1,0 +1,98 @@
+\documentclass[12pt,a4paper,oneside]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{newtxtext,newtxmath}
+\usepackage[a4paper,margin=1in,headheight=15pt]{geometry}
+\usepackage{setspace}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage[nameinlink,noabbrev]{cleveref}
+
+\definecolor{reportblue}{HTML}{17365D}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=reportblue,
+  citecolor=reportblue,
+  urlcolor=reportblue,
+  pdftitle={Evaluating a Pretrained ResNet-18 Encoder for Khmer Handwritten Text Recognition},
+  pdfauthor={Research report}
+}
+
+\setstretch{1.22}
+\setlength{\parindent}{1.25em}
+\setlength{\parskip}{0.25em}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+\renewcommand{\thefigure}{\thechapter.\arabic{figure}}
+\renewcommand{\thetable}{\thechapter.\arabic{table}}
+\captionsetup{font=small,labelfont=bf}
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\color{reportblue}}
+  {\filleft\Large\chaptertitlename\ \thechapter}
+  {1ex}
+  {\titlerule\vspace{1ex}\filright\Huge}
+  [\vspace{1ex}\titlerule]
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\nouppercase{\leftmark}}
+\fancyhead[R]{Khmer Handwritten Text Recognition}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[C]{\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+}
+
+\title{\textbf{Evaluating a Pretrained ResNet-18 Encoder for Khmer Handwritten Text Recognition}\\[0.6em]
+  \large An Experimental Report on a Show, Attend and Read Recognizer}
+\author{Author name and affiliation to be completed}
+\date{\today}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+\clearpage
+
+\pagenumbering{roman}
+\input{sections/abstract}
+\input{sections/acknowledgements}
+\input{sections/abbreviations}
+\tableofcontents
+\listoffigures
+\listoftables
+\clearpage
+
+\pagenumbering{arabic}
+\include{chapters/01_introduction}
+\include{chapters/02_literature_review}
+\include{chapters/03_methodology}
+\include{chapters/04_experimental_setup}
+\include{chapters/05_results_evaluation}
+\include{chapters/06_discussion}
+\include{chapters/07_conclusion}
+
+\appendix
+\include{appendix/appendix_a}
+\include{appendix/appendix_b}
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}

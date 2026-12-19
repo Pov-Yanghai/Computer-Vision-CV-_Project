@@ -1,0 +1,25 @@
+\begin{table}[htbp]
+\centering
+\caption{Principal ResNet-18 + SAR configuration, taken from the experiment configuration and evaluation metadata.}
+\label{tab:model-config}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Setting} & \textbf{Recorded value} \\
+\midrule
+Task and input & Khmer handwritten text-line recognition; grayscale input \\
+Visual encoder & ImageNet-pretrained ResNet-18 stem and residual layers 1--2 \\
+Feature projection & \(128\rightarrow256\) channels using \(1\times1\) convolution, batch normalization, ReLU \\
+Input height / maximum width & 96 / 2,048 pixels; aspect ratio preserved, no cropping \\
+Decoder & 2D additive attention + LSTM cell; embedding 256, hidden size 256 \\
+Vocabulary / maximum output & 1,111 tokens / 256 decoding steps \\
+Training data & 1,606 line samples; experiment A (CADT train only) \\
+Validation / test data & 194 / 217 line samples \\
+Batch size / optimizer & 8 / AdamW \\
+Learning rate / weight decay & \(3\times10^{-4}\) / \(10^{-4}\) \\
+Teacher forcing / gradient clipping & 1.0 / 5.0 \\
+Epoch limit / early stopping & 100 configured epochs / patience 15; history contains 17 epochs \\
+Checkpoint selected & Epoch 2 by training-history validation CER \\
+Random seed / evaluation device & 42 / NVIDIA GeForce RTX 5060 Ti (as recorded) \\
+\bottomrule
+\end{tabularx}
+\end{table}

@@ -1,0 +1,19 @@
+\begin{tikzpicture}[
+  node distance=0.65cm and 0.32cm,
+  block/.style={draw=reportblue,rounded corners,thick,fill=blue!5,
+    align=center,text width=1.95cm,minimum height=1.25cm,font=\small},
+  flow/.style={-{Stealth[length=2.2mm]},thick,draw=reportblue}
+]
+\node[block] (image) {Grayscale line image\\\(1\times96\times W\)};
+\node[block,right=of image] (resnet) {Pretrained ResNet-18\\stem + layers 1--2\\128 channels};
+\node[block,right=of resnet] (project) {\(1\times1\) projection\\BatchNorm + ReLU\\256 channels};
+\node[block,right=of project] (attention) {2D additive\\attention\\spatial context};
+\node[block,right=of attention] (lstm) {LSTM decoder\\embedding / hidden\\256 dimensions};
+\node[block,right=of lstm] (classify) {Linear classifier\\1,111-token\\distribution};
+\draw[flow] (image) -- (resnet);
+\draw[flow] (resnet) -- (project);
+\draw[flow] (project) -- (attention);
+\draw[flow] (attention) -- (lstm);
+\draw[flow] (lstm) -- (classify);
+\draw[flow] (classify.south) -- ++(0,-0.65) -| node[pos=0.25,below,font=\scriptsize,align=center]{greedy next token\\until EOS / 256 steps} (lstm.south);
+\end{tikzpicture}

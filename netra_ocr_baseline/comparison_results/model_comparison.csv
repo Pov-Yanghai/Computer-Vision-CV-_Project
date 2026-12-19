@@ -1,0 +1,7 @@
+﻿model,test_split,total_evaluated_lines,overall_cer,overall_wer,exact_sequence_accuracy,khmer_cer,latin_cer,mixed_cer,mean_inference_time_ms,evaluation_status,training_status,notes
+SAR (ResNet-18 + attention + LSTM),CADT official test,217,2.3388016126789934,11.460500963391137,0.0,2.352379615330619,NA,0.9571428571428572,35.866902766680596,evaluated from existing test predictions,existing trained checkpoint,existing SAR experiment
+TrOCR,CADT official test,NA,NA,NA,NA,NA,NA,NA,NA,not evaluated,existing model; result not available,existing model; no matching test result found
+CNN + CTC,CADT official test,NA,NA,NA,NA,NA,NA,NA,NA,not evaluated,existing model; result not available,existing model; no matching test result found
+PARSeq,CADT official test,NA,NA,NA,NA,NA,NA,NA,NA,not evaluated,existing model; result not available,existing model; no matching test result found
+Fine-tuned Khmer OCR,CADT official test,NA,NA,NA,NA,NA,NA,NA,NA,not evaluated,existing model; result not available,existing model; no matching test result found
+Netra-OCR (zero-shot),CADT official test,217,0.5092450994021965,1.558766859344894,0.013824884792626729,0.508072441387056,NA,0.6285714285714286,41.00933087338406,evaluated; zero-shot official pretrained model,official pretrained weights; no CADT training or adaptation,new official pretrained baseline

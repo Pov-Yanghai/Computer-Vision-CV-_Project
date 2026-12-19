@@ -1,0 +1,50 @@
+\chapter{Experimental Results and Evaluation}
+
+\section{Held-out performance}
+The independent test evaluation covers 217 line images. The reported corpus CER of 2.3388 and WER of 11.4605 substantially exceed 1 because the model emits many insertions. Aligned character accuracy is 10.86\%, and no complete line is an exact match. These values indicate that the saved checkpoint has not learned a reliable transcription function.
+\input{tables/evaluation_results}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figures/evaluation/test_cer_distribution.png}
+  \caption{Per-line CER distribution on the 217-example test set.}
+  \label{fig:test-cer}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figures/evaluation/test_wer_distribution.png}
+  \caption{Per-line WER distribution on the 217-example test set.}
+  \label{fig:test-wer}
+\end{figure}
+
+\section{Training and validation behavior}
+Training loss decreases over the recorded history, but the greedy validation metrics fluctuate substantially and do not improve reliably after the selected epoch. The training-history selection value is validation CER 0.9367 at epoch 2. In the later comprehensive evaluation, the same saved checkpoint is reported with validation CER 1.4872 and WER 6.9841. These figures come from separate artifacts and are not combined into a single estimate. The evaluation run's test CER (2.3388) and WER (11.4605) remain the held-out results reported here.
+
+\section{Recognition examples}
+The existing evaluation visualization shows selected best- and worst-CER examples and their predictions. The qualitative examples are diagnostic only; they are not a substitute for corpus metrics. The evaluation report records severe repetitive output and large insertion counts among the worst cases.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/results/ground_truth_vs_prediction.png}
+  \caption{Ground-truth and predicted text examples from the saved evaluation artifact.}
+  \label{fig:prediction-examples}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/results/best_worst_examples.png}
+  \caption{Selected test lines with comparatively low and high per-line CER. Even the selected low-CER cases are not exact matches.}
+  \label{fig:best-worst}
+\end{figure}
+
+\section{Inference and model footprint}
+The comprehensive report records a mean test prediction latency of 35.87 ms per image, median latency of 21.46 ms, p95 latency of 136.48 ms, and throughput of 27.88 images per second. Timing includes host-to-device transfer and prediction but excludes image loading and warm-up. It is device- and implementation-specific. The model has 2,484,247 parameters and 9.49 MiB of serialized state-dictionary tensors; its full checkpoint, including optimizer state, is 28.49 MiB. On 24 of 217 test samples the decoder reached the 256-token limit without generating EOS.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.78\textwidth]{figures/evaluation/inference_time_distribution.png}
+  \caption{Per-image inference latency distribution reported by the evaluation run.}
+  \label{fig:inference-time}
+\end{figure}
+

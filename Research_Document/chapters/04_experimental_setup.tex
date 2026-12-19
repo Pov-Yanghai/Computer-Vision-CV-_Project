@@ -1,0 +1,37 @@
+\chapter{Experimental Setup}
+
+\section{Dataset and split}
+The manifests contain 1,606 training, 194 validation, and 217 test line images. The reported split audit found no overlap by writer, page, or file name. Validation is used for model selection and the test set is evaluated separately. The training split is predominantly labeled Khmer (1,565 of 1,606 lines), with smaller mixed, Latin, and other-script subsets. The dataset and images are local project data; this report includes only the derived plots and selected evaluation visualizations.
+
+\section{Implementation and configuration}
+The ResNet-18 configuration sets seed 42, image height 96, maximum width 2,048, pretrained encoder weights, 256-dimensional projected features/embeddings/hidden state, and maximum decode length 256. Training uses batches of 8, AdamW with learning rate \(3\times10^{-4}\), weight decay \(10^{-4}\), gradient clipping at 5, and teacher-forcing ratio 1.0. A ReduceLROnPlateau scheduler monitors validation CER. The configured maximum is 100 epochs with early-stopping patience 15. The saved history contains 17 epochs; the selected checkpoint is from epoch 2.
+
+The evaluation metadata records PyTorch 2.14.1+cu130, NumPy 2.5.5, pandas 3.1.2, and an NVIDIA GeForce RTX 5060 Ti. These are values recorded by the evaluation run and may not describe another machine or a future rerun. Evaluation uses batch size 1, greedy autoregressive decoding, no augmentation, three warm-up iterations, and excludes image-file loading from reported inference latency.
+
+\section{Configuration summary}
+\input{tables/model_configuration}
+
+\section{Training history}
+The artifact \texttt{history.json} contains 17 epochs. The table reports representative checkpoints from that recorded history; complete learning curves are shown in \cref{fig:training-loss,fig:validation-cer}. The training-history validation CER at epoch 2 (0.9367) is the selection value saved in the checkpoint. The comprehensive evaluation later reports a validation CER of 1.4872 for its evaluation pass; the discrepancy is retained and discussed rather than treated as the same observation.
+\input{tables/training_results}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figures/training/training_loss_by_epoch.png}
+  \caption{Training loss by epoch from the saved training history.}
+  \label{fig:training-loss}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figures/training/training_validation_loss.png}
+  \caption{Training and teacher-forced validation loss across the recorded run.}
+  \label{fig:train-validation-loss}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figures/training/validation_cer_by_epoch.png}
+  \caption{Greedy validation CER across training epochs as recorded in the history.}
+  \label{fig:validation-cer}
+\end{figure}

@@ -1,0 +1,11 @@
+\chapter{Supplementary Results and Caveats}
+\label{app:supplementary}
+
+\section{Checkpoint and baseline status}
+The evaluated ResNet-18 + SAR checkpoint contains 2,484,247 model parameters. Evaluation metadata records a checkpoint epoch of 2 and a best training-history validation CER of 0.9367. The comprehensive evaluator could not load the legacy Original SAR checkpoint because its encoder state keys use \texttt{encoder.net.*}, while the available implementation uses \texttt{encoder.features.*}; the legacy encoder module types are absent. The baseline is therefore not evaluated and no direct performance comparison is reported.
+
+\section{Validation discrepancy}
+The saved training history reports epoch-2 validation CER 0.9367 and WER 2.7817. The comprehensive evaluation report records validation CER 1.4872 and WER 6.9841 for the saved checkpoint. These are both retained as source-specific outputs. The available artifacts do not establish why they differ, so neither value is silently substituted for the other. Recompute both with a single pinned evaluation implementation before presenting a reconciled validation result.
+
+\section{Interpretation of error rates}
+The test CER is calculated as 16,823 character edits divided by 7,193 reference characters; test WER is 5,948 word edits divided by 519 reference words. Insertions allow both metrics to exceed 100\%. The character accuracy and exact-sequence accuracy are included to make clear that high error ratios reflect substantial recognition failure, not a percentage formatting issue.

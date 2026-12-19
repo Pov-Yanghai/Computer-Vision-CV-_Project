@@ -1,0 +1,25 @@
+\begin{table}[htbp]
+\centering
+\caption{Recorded performance for the saved ResNet-18 + SAR checkpoint. Test results are from the independent 217-line test set.}
+\label{tab:evaluation-results}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Metric} & \textbf{Measured value} \\
+\midrule
+Test samples & 217 \\
+Test corpus CER & 2.3388 (233.88\%) \\
+Test corpus WER & 11.4605 (1,146.05\%) \\
+Aligned character accuracy & 10.86\% \\
+Exact-sequence accuracy & 0 / 217 (0\%) \\
+Reference characters / character edits & 7,193 / 16,823 \\
+Reference words / word edits & 519 / 5,948 \\
+Mean inference time & 35.87 ms per line \\
+Median / p95 inference time & 21.46 / 136.48 ms per line \\
+Throughput & 27.88 lines per second \\
+Parameters & 2,484,247 \\
+Serialized state-dictionary size & 9.49 MiB \\
+Full checkpoint size & 28.49 MiB \\
+Test predictions reaching decode limit & 24 / 217 (11.06\%) \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,5 @@
+\chapter{Conclusion and Future Work}
+
+This report examined the repository's pretrained ResNet-18 visual encoder paired with a SAR attention/LSTM decoder for Khmer handwritten line recognition. The implementation and experiment artifacts support a precise description of its spatial encoder, preprocessing, autoregressive decoding, data partitions, and evaluation protocol. However, the measured test performance is poor: CER 2.3388, WER 11.4605, aligned character accuracy 10.86\%, and exact-sequence accuracy 0\%. These results do not support a claim of reliable recognition.
+
+The next priority is reproducibility and diagnosis, especially reconciling the recorded training-history and comprehensive-evaluation validation CER values and investigating repeated output and maximum-length termination. Further training or architecture comparisons should follow only after those checks pass. Future work should also assess vocabulary coverage, report multiple seeds, and use comparable writer-disjoint data and shared protocols for any baseline comparisons. The document intentionally reports unavailable quantities as unavailable instead of filling gaps with estimates.
