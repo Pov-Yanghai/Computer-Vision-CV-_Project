@@ -49,3 +49,47 @@ Seed, configs, vocabulary, optimizer/model state, best and latest checkpoints, a
 
 External dataset notes are in `docs/DATASETS.md`; presentation and comparison templates are in `docs/`.
 
+
+
+# Khmer handwritten line OCR with Fine-tuned Khmer OCR
+
+This repository contains a PyTorch fine-tuning pipeline for **Fine-tuned Khmer OCR**: the pretrained MengHeang CRNN + BiLSTM + CTC recognizer (`mengheang/khmer-handwritten-ocr` on Hugging Face), fine-tuned on the Khmer handwritten line dataset. The model is a convolutional feature extractor, a bidirectional LSTM, and a CTC output layer, so it predicts the text of a line without attention or an autoregressive decoder. The architecture code and pretrained weights come from the base model's repository; this project adds label normalization, image preprocessing, data checks, the train/validation/test pipeline, the fine-tuning loop, and evaluation. Apart from that one pretrained-model download, the project does not fetch external data.
+
+All files for this model are new and use the prefix `finetuned_khmer_ocr_` (or live in `src/models/finetuned_khmer_ocr/`), so they do not overlap with the other models in the project: `src/models/finetuned_khmer_ocr/`, `src/data/`, `src/evaluation/`, `src/training/`, `scripts/`, and the notebook `notebooks/Fine-tuned_Khmer_OCR.ipynb`.
+
+## Private CADT data
+
+The supplied course data lives in `khmer_hw_ocr_v1.0_gold`, with `train`, `val`, and `test` folders. Each folder holds the line images and a `metadata.csv` with `file_name`, `text`, `script`, and `legibility` columns. Keep it private and out of public commits. Preprocessing only reads the source images and writes a separate processed copy; it does not move or change them. The train split updates the model weights, the val split gives the CER used to select the best checkpoint, and the test split stays untouched until one final evaluation. The scripts print the number of samples actually used in each split.
+
+## Setup and commands
+
+Use Python 3.10+ and install `requirements_finetuned_khmer_ocr.txt`. A GPU is recommended; the notebook was developed on Google Colab. The pretrained model is downloaded from Hugging Face the first time training or evaluation runs, so internet access is needed once. From the repository root:
+
+```powershell
+python -m pip install -r requirements_finetuned_khmer_ocr.txt
+python scripts/finetuned_khmer_ocr_preprocess.py --raw_dir PATH_TO/khmer_hw_ocr_v1.0_gold --processed_dir PATH_TO/processed
+python scripts/finetuned_khmer_ocr_train.py --processed_dir PATH_TO/processed --output_dir PATH_TO/outputs
+```
+
+Preprocessing normalizes labels, converts images to grayscale, resizes them to a height of 64 pixels with the aspect ratio preserved, and writes a `metadata.csv` per split with `text_normalized`, `processed_file_name`, and `processed_width` columns. Training fine-tunes the pretrained weights with CTC loss, uses the val split for CER-based checkpoint selection, and saves the best checkpoint. Paths default to the Colab locations in `src/models/finetuned_khmer_ocr/config.py`; they can be changed there or with the options above, and training also accepts `--epochs`, `--lr`, and `--batch_size`. The defaults follow the notebook: 10 epochs, batch size 4, AdamW with learning rate 1e-5 and weight decay 1e-4, gradient clipping at 5.0, and `CTCLoss` with the blank at index 0 and `zero_infinity=True`.
+
+To compare against the model before fine-tuning, run the baseline first, then evaluate the selected checkpoint on the test split once:
+
+```powershell
+python scripts/finetuned_khmer_ocr_evaluate.py --processed_dir PATH_TO/processed --output_dir PATH_TO/outputs --baseline
+python scripts/finetuned_khmer_ocr_evaluate.py --processed_dir PATH_TO/processed --output_dir PATH_TO/outputs
+```
+
+The evaluator writes predictions and metrics for each run, and once both have been run it also writes `model_comparison.csv` with the rows `Khmer OCR (pretrained baseline)` and `Fine-tuned Khmer OCR`. Training outputs are `best_khmer_ocr_model.pth`, `training_history.csv`, and `training_curves.png`; evaluation outputs are `fine_tuned_test_predictions.csv`, `fine_tuned_test_metrics.csv`, `pretrained_baseline_test_predictions.csv`, and `pretrained_baseline_test_metrics.csv`. The notebook `notebooks/Fine-tuned_Khmer_OCR.ipynb` runs the same pipeline end to end and adds dataset exploration and duplicate checks. Checkpoints and data are large and private, so keep `.pth` files and the dataset out of Git.
+
+## Tokenization and metrics
+
+The vocabulary is the pretrained model's character set, with index 0 reserved for the CTC blank and characters numbered from 1. It is not extended, because adding symbols to the config alone would not resize the output layer. Tokenization is per Unicode code point. Text is NFC normalized, zero-width characters and the Khmer inherent vowels are removed, curly quotes and dashes are mapped to plain ones, and runs of whitespace are collapsed; this must stay identical to the pretrained model's own normalization. Characters outside the vocabulary (for example `→` and `÷`) are removed from the labels, and samples whose label becomes empty are skipped. The baseline evaluation uses the same filtering, so both models are scored on the same samples with the same labels. Before training, every image is checked to confirm it is wide enough for its label under CTC, and training stops with an error if not.
+
+CER uses the character-level edit distance over normalized Unicode code points, divided by the number of reference characters. WER uses whitespace-delimited words, and exact match is the share of predictions identical to the reference. All metrics are computed over the whole set rather than averaged per sample. Decoding is greedy CTC. No result is populated in this README before execution; the numbers come from `model_comparison.csv`.
+
+## Reproducibility and limitations
+
+The vocabulary, optimizer and model state, best epoch, and validation CER are saved in the best checkpoint, the per-epoch history is saved to `training_history.csv`, and the checkpoint is rejected at load time if its character set does not match the current one. Random seeds are not fixed, so repeated runs can differ slightly. Variable-width images are right-padded with white to a width divisible by 4, resized by height with the aspect ratio preserved, and never cropped; each image's CTC input length is its own width divided by 4 because the network reduces the width by a factor of 4. Only greedy decoding is used, with no beam search or language model. Symbols outside the pretrained vocabulary cannot be recognized. The model reads one text line per image and does not find or split lines in a full page. Results depend on the pretrained base model and the size of the training split.
+
+Base model and architecture credit: MengHeang, `mengheang/khmer-handwritten-ocr` on Hugging Face.
