@@ -6,3 +6,4 @@ tqdm
 matplotlib
 huggingface_hub
 safetensors
+streamlit>=1.32,<2

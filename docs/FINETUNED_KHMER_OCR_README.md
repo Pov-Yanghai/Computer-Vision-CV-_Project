@@ -41,6 +41,24 @@ The last two commands also write `model_comparison.csv`
 Fair comparison: labels are restricted to the pretrained model's vocabulary for BOTH
 rows (symbols such as `→` and `÷` are not in the vocabulary and cannot be recognized).
 
+## Interactive demo
+
+The Streamlit demo uses the saved checkpoint at
+`outputs/fine_tuning/best_khmer_ocr_model.pth` and displays the training history
+from `outputs/fine_tuning/training_history.csv`. From the repository root:
+
+```powershell
+python -m pip install -r requirements_finetuned_khmer_ocr.txt
+python -m streamlit run demo/finetuned_khmer_ocr_app.py
+```
+
+The first recognition may download the base MengHeang model from Hugging Face
+to load its architecture and tokenizer. The demo accepts a single line crop,
+uses the project preprocessing and greedy CTC decoder, and optionally reports
+CER/WER against a typed reference. The best validation CER in the current
+history is 13.66% at epoch 9; this is validation performance, not a held-out
+test result.
+
 ## Notebook -> file
 | Notebook | File |
 |---|---|
