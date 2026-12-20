@@ -133,3 +133,57 @@ SEED = 42, hyperparameters, and both best (best_cnn_ctc.pt) and latest (last_cnn
 1. CPU fallback: Running without CUDA shrinks model width (CH_SCALE = 0.5) and slows epochs substantially; GPU execution is strongly recommended.
 2. Vocabulary coverage: Because encode filters to char2idx built from train only, any unseen characters in val or test are omitted during target encoding.
 3. Pipeline scope: Unlike multi-experiment repository pipelines, this notebook operates directly on the three CADT split CSVs (metadata.csv) and does not include external dataset importers (import_external.py), multi-experiment manifests (A/B/C), or separate CLI evaluation scripts (evaluate.py / evaluate_comprehensive.py). Exact final test metrics and post-training cells are not populated in this excerpt.
+
+# Khmer handwritten line OCR with PARSeq
+
+This notebook contains a PyTorch implementation of **PARSeq** (Bautista and Atienza, ECCV 2022) for Khmer handwritten text lines: a Vision Transformer encoder, a permuted autoregressive decoder trained over several reading orders, and an iterative refinement step at inference. The encoder is ViT-Small with patch size 16 (`vit_small_patch16_224.augreg_in21k_ft_in1k` from `timm`), pretrained on ImageNet; the one-layer decoder is trained from scratch. The model has about 24.2 million parameters. Everything runs in one Google Colab notebook, `khmer_parseq_v3.ipynb`, with no separate scripts.
+
+Because the training split is small, the model is first pre-trained on synthetic Khmer lines drawn on the fly, then fine-tuned on the real handwriting with synthetic lines still mixed in. A first run trained on the real lines alone memorised them (train CER 0.05, val CER 0.91); the synthetic data and two-stage schedule were added to fix that.
+
+## Private CADT data
+
+The course data is `khmer_hw_ocr_v1.0_gold`, with `train`, `val`, and `test` folders, each holding the line images and a `metadata.csv` with the text and `legibility` columns. Keep it private and out of public commits. The notebook expects it in Google Drive, either as the folder or as `khmer_hw_ocr_v1.0_gold.zip`, anywhere up to two folders deep in My Drive. It copies or unzips the data to Colab's local disk (`/content/khmer_hw_ocr_v1.0_gold`) and never changes the source files. The notebook loads 1,606 train, 194 val, and 217 test lines; the splits use different writers.
+
+The train split updates the model weights and is the only source of the character set and of the synthetic text. The val split selects the best checkpoint and the number of refinement passes. The test split is evaluated once at the end, and the test cell does nothing unless `RUN_TEST = True`, so running all cells cannot use it by accident.
+
+## Setup and commands
+
+The notebook assumes Google Colab with PyTorch preinstalled and a GPU runtime (Runtime → Change runtime type → T4 GPU). The only extra install is:
+
+```powershell
+pip install timm uharfbuzz freetype-py
+```
+
+`timm` provides the pretrained ViT, and `uharfbuzz` with `freetype-py` shape and draw Khmer text correctly (subscripts below the base, vowels such as `េ` to the left) for the synthetic data. Internet access is needed at the start of each session: the ViT weights come from the Hugging Face Hub and 19 Khmer fonts are downloaded from the Google Fonts GitHub repository.
+
+Run the cells in order from top to bottom. All settings are in Step 3. Setting `QUICK_TEST = True` runs a tiny version in a few minutes to check that nothing is broken; its numbers mean nothing, and it writes to a separate `_quicktest` folder. For the real run, set it back to `False`. Checkpoints and results are written to `/content/drive/MyDrive/khmer_parseq_v3` in Google Drive, so they survive a Colab disconnect.
+
+Training has two stages. Stage 1 pre-trains for 20 epochs on 8,000 new synthetic lines per epoch (160,000 in total). Stage 2 fine-tunes for 80 epochs on the 1,606 real lines mixed with 3,200 new synthetic lines per epoch. Both use AdamW with a OneCycle schedule, a learning rate of 1e-4 for the encoder and 5e-4 for the decoder, weight decay 0.05, batch size 16, gradient clipping at 1.0, label smoothing 0.1, and mixed precision. On a T4 the full run takes roughly four hours. After every epoch the notebook prints the training loss, the CER on a fixed set of 200 training lines, and the val CER, and saves `best.pt` whenever the val CER improves. If Colab disconnects, rerun the setup cells and then both stage cells: a finished stage is skipped and an unfinished one resumes from its last saved epoch. The epoch settings must not be changed in the middle of a run, because the learning-rate schedule depends on them.
+
+After training, Step 12 loads `best.pt`, tries 0 to 3 refinement passes on val, and keeps the best. Step 12b compares train and val CER as an overfitting check. Step 13 runs the test evaluation once, and Step 14 reads any uploaded line image.
+
+The outputs in the Drive folder are `best.pt` (model weights, character set, stage, epoch, val CER, image size, and maximum length), `pretrain_last.pt` and `finetune_last.pt` for resuming, `training_curves.png`, `epoch_results.csv` with the per-epoch history, and, after the test run, `test_predictions.csv` (reference, prediction, edit count, and legibility per line) and `test_results.json`.
+
+## Image preprocessing, augmentation, and synthetic data
+
+Every image is converted to grayscale, auto-contrasted (1% cutoff) so pale pencil and dark pen look alike, resized to a height of 80 pixels with the aspect ratio preserved, and padded on the right with the paper colour (the 90th-percentile pixel value) to 960 pixels. Lines that would be wider than 960 pixels are squeezed horizontally rather than cropped. Pixel values are scaled to −1..1 and the single channel is repeated three times for the ViT. The 80×960 input gives 5 × 60 = 300 patches.
+
+Training images, real and synthetic, are augmented at random each time they are used: thicker or thinner strokes, a small affine transform (rotation, translation, scale, and shear), occasional perspective distortion, brightness and contrast jitter, and occasional Gaussian blur. Validation and test images are not augmented.
+
+Each synthetic line has new text built only from training labels, either by recombining whole words or by joining random Khmer character clusters, and cut at a cluster boundary. It is drawn in one of 19 Khmer fonts, including handwriting-style ones such as Fasthand and Freehand, at a random size, on notebook-style paper with noise, optional ruled or grid lines, blue, black, or purple ink, parts of neighbouring lines at the top and bottom, and an elastic distortion that makes the strokes wobble like handwriting. Every synthetic line is generated on the fly, so none is seen twice.
+
+## Model, tokenization, and metrics
+
+The decoder follows PARSeq: position queries ask "what is character *i*?", attend to the allowed characters through self-attention and to the image patches through cross-attention, and predict through a linear head. During training each line is decoded in six reading orders (left-to-right, right-to-left, and random permutations with their mirrors), and attention masks restrict each position to the characters that come before it in that order. At inference the model first decodes greedily from left to right, stopping once every line has produced the end token, then refines the whole sequence using context on both sides for the number of passes chosen on val.
+
+Tokenization is per Unicode code point. Labels are NFC normalized. The character set has 156 characters, taken from the training labels only, with index 0 for the end token `[E]` and two extra tokens, `[B]` (begin) and `[P]` (padding), which the model never outputs. Characters not in the training set are dropped when labels are encoded, and labels are capped at 100 characters (the longest training line has 97).
+
+CER is the edit distance between prediction and reference over Unicode code points, summed over the whole set and divided by the total number of reference characters. Line accuracy is the share of lines predicted exactly. The test cell also reports CER separately for each legibility level. WER is not computed. No result is populated in this README; the numbers come from `test_results.json` and `test_predictions.csv`.
+
+## Reproducibility and limitations
+
+`SEED = 42` is applied to Python, NumPy, and PyTorch, each data-loader worker gets its own seed, and all settings sit in one cell. Runs are still not bit-for-bit repeatable, because synthetic lines are generated on the fly in parallel workers and GPU kernels are not set to deterministic mode. The best checkpoint, the per-stage last checkpoints, and the epoch history are saved to Google Drive.
+
+The notebook depends on Colab and Google Drive (`google.colab.drive`), and on downloading the ViT weights and fonts each session. Every line is fitted into a fixed 80×960 input, so very long lines are compressed and lose detail. The model can only output characters seen in the training labels and at most 100 characters per line. Synthetic text comes from the training labels, so it adds new arrangements of known words and clusters but no new vocabulary, and font-rendered strokes still differ from real handwriting. With 1,606 real lines the model still shows a clear gap between train and val CER. More than one refinement pass made val CER worse, so the number of passes must be chosen on val. The model reads one text line per image and does not find or split lines in a full page.
+
+Method credit: Bautista and Atienza, "Scene Text Recognition with Permuted Autoregressive Sequence Models", ECCV 2022. This notebook is an independent reimplementation, not the authors' code.
