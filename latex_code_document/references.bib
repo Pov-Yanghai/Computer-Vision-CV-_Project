@@ -1,0 +1,233 @@
+% references.bib -- Khmer handwritten OCR paper
+% Cite with \cite{key}; numbering follows citation order (\bibliographystyle{unsrt}).
+% Entries marked TODO still need their exact title/authors checked.
+
+% ---------------- Khmer script and Khmer OCR ----------------
+@misc{microsoft_khmer,
+  author       = {{Microsoft}},
+  title        = {Developing {OpenType} Fonts for {Khmer} Script},
+  howpublished = {\url{https://learn.microsoft.com/en-us/typography/script-development/khmer}},
+  note         = {Microsoft Typography documentation}
+}
+
+@inproceedings{valy2019khmer,
+  author    = {Valy, Dona and Verleysen, Michel and Chhun, Sophea},
+  title     = {Text Recognition on {Khmer} Historical Documents using Glyph Class Map Generation with Encoder-Decoder Model},
+  booktitle = {Proceedings of the International Conference on Pattern Recognition Applications and Methods (ICPRAM)},
+  year      = {2019}
+}
+
+@misc{buoy2021khmer,
+  author        = {Buoy, Rina and Kor, Sokchea and Taing, Nguonly},
+  title         = {An End-to-End {Khmer} Optical Character Recognition using Sequence-to-Sequence with Attention},
+  year          = {2021},
+  eprint        = {2106.10875},
+  archivePrefix = {arXiv},
+  note          = {arXiv:2106.10875}
+}
+
+@misc{nom2025fonts,
+  author        = {Nom, Vannkinh and Bakkali, Souhail and Luqman, Muhammad Muzzamil and Coustaty, Mickael and Ogier, Jean-Marc},
+  title         = {Evaluating the Impact of {Khmer} Font Types on Text Recognition},
+  year          = {2025},
+  eprint        = {2506.23963},
+  archivePrefix = {arXiv},
+  note          = {arXiv:2506.23963}
+}
+
+@misc{kong2026universal,
+  author        = {Kong, Marry and Buoy, Rina and Chenda, Sovisal and Taing, Nguonly and Iwamura, Masakazu and Kise, Koichi},
+  title         = {Towards Universal {Khmer} Text Recognition},
+  year          = {2026},
+  eprint        = {2603.00702},
+  archivePrefix = {arXiv},
+  note          = {arXiv:2603.00702}
+}
+
+@article{annanurov2021compact,
+  author  = {Annanurov, Bayram},
+  title   = {A Compact Deep Learning Model for {Khmer} Handwritten Text Recognition},
+  journal = {IAES International Journal of Artificial Intelligence (IJ-AI)},
+  year    = {2021}
+}
+
+% ---------------- CTC and CRNN family ----------------
+@inproceedings{graves2006ctc,
+  author    = {Graves, Alex and Fern{\'a}ndez, Santiago and Gomez, Faustino and Schmidhuber, J{\"u}rgen},
+  title     = {Connectionist Temporal Classification: Labelling Unsegmented Sequence Data with Recurrent Neural Networks},
+  booktitle = {Proceedings of the 23rd International Conference on Machine Learning (ICML)},
+  pages     = {369--376},
+  year      = {2006},
+  doi       = {10.1145/1143844.1143891}
+}
+
+@article{shi2017crnn,
+  author  = {Shi, Baoguang and Bai, Xiang and Yao, Cong},
+  title   = {An End-to-End Trainable Neural Network for Image-Based Sequence Recognition and Its Application to Scene Text Recognition},
+  journal = {IEEE Transactions on Pattern Analysis and Machine Intelligence},
+  volume  = {39},
+  number  = {11},
+  pages   = {2298--2304},
+  year    = {2017},
+  doi     = {10.1109/TPAMI.2016.2646371}
+}
+
+@article{hochreiter1997lstm,
+  author  = {Hochreiter, Sepp and Schmidhuber, J{\"u}rgen},
+  title   = {Long Short-Term Memory},
+  journal = {Neural Computation},
+  volume  = {9},
+  number  = {8},
+  pages   = {1735--1780},
+  year    = {1997},
+  doi     = {10.1162/neco.1997.9.8.1735}
+}
+
+@article{schuster1997brnn,
+  author  = {Schuster, Mike and Paliwal, Kuldip K.},
+  title   = {Bidirectional Recurrent Neural Networks},
+  journal = {IEEE Transactions on Signal Processing},
+  volume  = {45},
+  number  = {11},
+  pages   = {2673--2681},
+  year    = {1997}
+}
+
+@inproceedings{puigcerver2017mdlstm,
+  author    = {Puigcerver, Joan},
+  title     = {Are Multidimensional Recurrent Layers Really Necessary for Handwritten Text Recognition?},
+  booktitle = {Proceedings of the International Conference on Document Analysis and Recognition (ICDAR)},
+  year      = {2017}
+}
+
+@misc{moysset2018twodlstm,
+  author        = {Moysset, Bastien and Messina, Ronaldo},
+  title         = {Are {2D-LSTM} Really Dead for Offline Text Recognition?},
+  year          = {2018},
+  eprint        = {1811.10899},
+  archivePrefix = {arXiv},
+  note          = {arXiv:1811.10899}
+}
+
+@misc{chaudhary2022easter,
+  author        = {Chaudhary, Kartik and Bali, Raghav},
+  title         = {{Easter2.0}: Improving Convolutional Models for Handwritten Text Recognition},
+  year          = {2022},
+  eprint        = {2205.14879},
+  archivePrefix = {arXiv},
+  note          = {arXiv:2205.14879}
+}
+
+@misc{coquenet2020gfcn,
+  author        = {Coquenet, Denis and Chatelain, Cl{\'e}ment and Paquet, Thierry},
+  title         = {Recurrence-Free Unconstrained Handwritten Text Recognition using Gated Fully Convolutional Network},
+  year          = {2020},
+  eprint        = {2012.04961},
+  archivePrefix = {arXiv},
+  note          = {arXiv:2012.04961}
+}
+
+@article{zhan2021densenet,
+  author  = {Zhan, Hongjian and Lyu, Shujing and Lu, Yue and Pal, Umapada},
+  title   = {{DenseNet-CTC}: An End-to-End {RNN}-Free Architecture for Context-Free String Recognition},
+  journal = {Computer Vision and Image Understanding},
+  volume  = {204},
+  pages   = {103168},
+  year    = {2021},
+  doi     = {10.1016/j.cviu.2021.103168}
+}
+
+% ---------------- Attention and Transformer recognisers ----------------
+@inproceedings{li2019sar,
+  author    = {Li, Hui and Wang, Peng and Shen, Chunhua and Zhang, Guyu},
+  title     = {Show, Attend and Read: A Simple and Strong Baseline for Irregular Text Recognition},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  year      = {2019},
+  note      = {arXiv:1811.00751}
+}
+
+@inproceedings{li2023trocr,
+  author    = {Li, Minghao and Lv, Tengchao and Chen, Jingye and Cui, Lei and Lu, Yijuan and Florencio, Dinei and Zhang, Cha and Li, Zhoujun and Wei, Furu},
+  title     = {{TrOCR}: Transformer-Based Optical Character Recognition with Pre-Trained Models},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  year      = {2023},
+  note      = {arXiv:2109.10282}
+}
+
+@inproceedings{bautista2022parseq,
+  author    = {Bautista, Darwin and Atienza, Rowel},
+  title     = {Scene Text Recognition with Permuted Autoregressive Sequence Models},
+  booktitle = {Proceedings of the European Conference on Computer Vision (ECCV)},
+  year      = {2022},
+  doi       = {10.1007/978-3-031-19815-1_11}
+}
+
+@inproceedings{baek2019comparison,
+  author    = {Baek, Jeonghun and Kim, Geewook and Lee, Junyeop and Park, Sungrae and Han, Dongyoon and Yun, Sangdoo and Oh, Seong Joon and Lee, Hwalsuk},
+  title     = {What Is Wrong With Scene Text Recognition Model Comparisons? Dataset and Model Analysis},
+  booktitle = {Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)},
+  year      = {2019},
+  note      = {arXiv:1904.01906}
+}
+
+@inproceedings{vaswani2017attention,
+  author    = {Vaswani, Ashish and others},
+  title     = {Attention Is All You Need},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2017},
+  note      = {arXiv:1706.03762}
+}
+
+@inproceedings{dosovitskiy2021vit,
+  author    = {Dosovitskiy, Alexey and others},
+  title     = {An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2021},
+  note      = {arXiv:2010.11929}
+}
+
+@inproceedings{yang2019xlnet,
+  author    = {Yang, Zhilin and others},
+  title     = {{XLNet}: Generalized Autoregressive Pretraining for Language Understanding},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2019},
+  note      = {arXiv:1906.08237}
+}
+
+% ---------------- Transfer learning and synthetic data ----------------
+@inproceedings{he2016resnet,
+  author    = {He, Kaiming and Zhang, Xiangyu and Ren, Shaoqing and Sun, Jian},
+  title     = {Deep Residual Learning for Image Recognition},
+  booktitle = {Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages     = {770--778},
+  year      = {2016}
+}
+
+@misc{mengheang_khmer_ocr,
+  author       = {MengHeang},
+  title        = {Khmer Handwritten {OCR} [Pretrained Model]},
+  howpublished = {Hugging Face, \url{https://huggingface.co/mengheang/khmer-handwritten-ocr}}
+}
+
+@misc{netra_ocr,
+  author       = {{Netra-Lab}},
+  title        = {{Netra-OCR} [Pretrained Model, recognition-blockwise variant]},
+  howpublished = {Hugging Face, revision 04cb751b95c3f26417bfd0220f822ea828b6e5cd; Python package netra-ocr 1.4.0}
+}
+
+@misc{jaderberg2014synthetic,
+  author        = {Jaderberg, Max and Simonyan, Karen and Vedaldi, Andrea and Zisserman, Andrew},
+  title         = {Synthetic Data and Artificial Neural Networks for Natural Scene Text Recognition},
+  year          = {2014},
+  eprint        = {1406.2227},
+  archivePrefix = {arXiv},
+  note          = {arXiv:1406.2227}
+}
+
+% TODO: check exact title, authors and venue before submission
+@misc{indic_parseq2024,
+  author = {{IIIT Hyderabad (CVIT)}},
+  title  = {Enhancing Accuracy of {Indic} Handwritten Text Recognition},
+  year   = {2024},
+  note   = {TODO: verify authors and venue}
+}

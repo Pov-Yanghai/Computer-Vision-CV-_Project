@@ -1,0 +1,382 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{acet}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage{url}
+\usepackage{xcolor,graphicx}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{textcomp}
+\usepackage{cite}
+\usepackage{hyperref}
+
+% acet.sty has no \affil; it prints nothing because all authors share one affiliation
+\providecommand{\affil}{}
+
+% Placeholder box for sections not written yet (delete before submission)
+\newcommand{\todo}[1]{\noindent\fbox{\parbox{0.95\linewidth}{\footnotesize\textbf{TODO:} #1}}\par}
+
+% TODO: final title once the results are in
+\title{Compact CTC Models Outperform Transformers for Low-Resource Khmer Handwriting Recognition}
+\author{Pov Yanghai\affil \and Mao Monioudom\affil \and Ly Sreypich\affil \and Hay Sopheakpagna\affil \and Vorn Sina\affil\\
+\affil Department of Computer Science, Cambodia Academy of Digital Technology, \\Phnom Penh, Cambodia \\
+{\tt yanghai.pov@student.cadt.edu.kh}}
+
+% --------------------------
+% abstract (written last)
+% --------------------------
+\summary{
+Khmer handwriting is hard to recognise automatically because of its stacked consonant clusters, vowels written around the base letter and many look-alike characters, and because little real handwritten data exists. This paper asks which kind of recogniser works best when only a small dataset is available. On 2,017 real handwritten Khmer lines, split by writer into 1,606 training, 194 validation and 217 test lines, we compare five recognisers under one evaluation protocol, a CRNN trained from scratch, a pretrained Khmer CRNN fine-tuned on our data, a recurrence-free CNN + CTC model, a ResNet-18 encoder with a Show, Attend and Read decoder and PARSeq pre-trained on synthetic Khmer lines, against the published Netra-OCR model used zero-shot as a baseline. The CRNN trained from scratch performs best, with a test character error rate (CER) of 13.14\% and 12.90\% of lines read exactly. Fine-tuning lowers the pretrained CRNN's CER from 22.52\% to 14.81\%, while the autoregressive models lag far behind, with PARSeq at 48.31\% and the Netra-OCR baseline at 50.92\%. Synthetic pre-training removes PARSeq's severe over-fitting but does not close this gap. The remaining errors are largely specific to Khmer, notably confused look-alike consonants and letters dropped from stacked clusters. These results show that compact CTC models are the strongest choice for low-resource Khmer handwriting recognition.
+}
+
+\begin{document}
+\maketitle
+\medskip
+
+\noindent{\bf\textit{Keywords:}} \textit{Khmer Handwritten Text Recognition, Optical Character Recognition (OCR), Connectionist Temporal Classification (CTC), CRNN, PARSeq, Low-Resource Scripts}
+
+% ============================================================
+\section{Introduction}
+
+Khmer is the official language of Cambodia, and a large share of its records, school materials and archives exist only as handwriting. Turning these pages into searchable text needs offline handwritten text recognition (HTR): reading the image of a written line and outputting its Unicode characters. For Khmer, this remains largely unsolved.
+
+Khmer is hard to read automatically for three reasons. First, it is an abugida: subscript consonants stack below the base letter, and vowels sit above, below, before or after it, so one visual cluster can hold several code points \cite{microsoft_khmer}. Second, the order in which characters are stored differs from the order in which they are drawn, because pre-base vowels are written to the left of the consonant they follow. Third, many consonants differ only by a small stroke or loop, a difference that handwriting easily blurs.
+
+Data is the other obstacle. Most Khmer OCR research targets printed or historical text and relies on synthetic lines rendered from fonts or on large corpora \cite{valy2019khmer,buoy2021khmer,nom2025fonts,kong2026universal}. A course or institution starting a Khmer handwriting project typically has a few thousand real lines. Under that constraint, it is unclear which kind of recogniser to choose: a compact model trained from scratch with Connectionist Temporal Classification (CTC) \cite{graves2006ctc,shi2017crnn}, a published pretrained model adapted to the new data, or an attention-based decoder that generates characters one at a time \cite{li2019sar,li2023trocr,bautista2022parseq}.
+
+This paper answers that question empirically. On one dataset of 2,017 real Khmer handwritten lines, split by writer into 1,606 training, 194 validation and 217 test lines, we compare five recognisers, each developed by one member of our team, under the same evaluation protocol. Three of them use CTC: a CRNN (CNN + BiLSTM + CTC) trained from scratch, a pretrained Khmer CRNN fine-tuned on our data, and a recurrence-free CNN + CTC model. Two use autoregressive decoders: a ResNet-18 encoder with a Show, Attend and Read (SAR) attention decoder, and PARSeq, a Vision Transformer encoder with a permuted autoregressive decoder that we pre-train on synthetic Khmer lines and fine-tune on real handwriting. As a baseline, we also evaluate the published Netra-OCR model zero-shot, without any training on our data, which shows how far an existing Khmer recogniser gets before any of our work.
+
+We address three research questions. \textbf{RQ1:} Which family of recogniser works best when only about 1,600 real handwritten lines are available? \textbf{RQ2:} How much does adapting a pretrained Khmer model help compared with training from scratch or using it as-is? \textbf{RQ3:} Which errors remain, and which of them are specific to the Khmer script?
+
+Our main contribution is a controlled comparison of five recognisers and a pretrained baseline, spanning CTC, attention, Transformer and pretrained models, on one writer-disjoint split of real Khmer handwriting. It shows that compact CTC models are the strongest choice at this data size, reaching a 13.14\% test character error rate (CER), while autoregressive decoders lag far behind even with synthetic pre-training. We also present a synthetic Khmer handwriting-style data generator with complex-script shaping, which removes severe over-fitting when a Transformer recogniser is trained on only 1,606 real lines. Finally, we analyse the errors that remain, such as look-alike consonants, dropped letters in stacked clusters, repeated characters, digits and spacing, and we report the reproducibility issues found across the experiments together with the steps needed to resolve them.
+
+The rest of the paper is organised as follows. Section~\ref{sec:related} reviews related work. Section~\ref{sec:method} describes the five models and the baseline, Section~\ref{sec:setup} the dataset and experimental setup, and Section~\ref{sec:results} the results and discussion. Section~\ref{sec:conclusion} concludes.
+
+% ============================================================
+\section{Related Work}
+\label{sec:related}
+
+\subsection{CTC-Based Recognisers}
+CTC \cite{graves2006ctc} lets a network learn from line-level transcriptions alone. It adds a blank symbol and sums the probability of every frame alignment that collapses to the target text, so no character boxes are needed. Shi et al. \cite{shi2017crnn} combined a CNN feature extractor, a bidirectional LSTM \cite{hochreiter1997lstm,schuster1997brnn} and CTC into the CRNN, an end-to-end recogniser for lines of any width. For handwriting, Puigcerver \cite{puigcerver2017mdlstm} showed that a CNN followed by one-dimensional BiLSTMs matches multidimensional LSTMs, while Moysset and Messina \cite{moysset2018twodlstm} found that 2D-LSTMs still help on the hardest datasets.
+
+Other work removes recurrence entirely. Easter2.0 \cite{chaudhary2022easter} uses one-dimensional convolutions with dense residual connections, Coquenet et al. \cite{coquenet2020gfcn} use a gated fully convolutional network, and DenseNet-CTC \cite{zhan2021densenet} links dense convolutional features directly to CTC. These models are faster to train and competitive on Latin handwriting and digit strings, but none has been tested on Khmer.
+
+\subsection{Attention and Transformer Decoders}
+A second family replaces CTC with an autoregressive decoder that predicts one character at a time while attending to the image. SAR \cite{li2019sar} pairs a CNN/LSTM encoder with a two-dimensional attention decoder for irregular text. TrOCR \cite{li2023trocr} fine-tunes a pretrained image Transformer and text Transformer, and PARSeq \cite{bautista2022parseq} pairs a Vision Transformer (ViT) encoder \cite{vaswani2017attention,dosovitskiy2021vit} with a single decoder trained over permuted character orders, an idea taken from permutation language modelling in XLNet \cite{yang2019xlnet}. This lets one PARSeq model decode left to right and then refine its output using context from both sides, with 91.9\% word accuracy on English scene-text benchmarks when trained on synthetic data.
+
+These models are strong when large pretraining or training data is available, but their decoder must also learn when to stop, and its language knowledge does not transfer to a script it never saw. Baek et al. \cite{baek2019comparison} add that recognisers can only be compared fairly when data, preprocessing and decoding are controlled, which motivates evaluating all models on one split.
+
+\subsection{Transfer Learning}
+Fine-tuning reuses weights learned on a related task, such as ImageNet features for the encoder \cite{he2016resnet} or a recogniser already trained on Khmer \cite{mengheang_khmer_ocr}. Zero-shot use of a published model \cite{netra_ocr} shows how far existing systems transfer to new handwriting without any adaptation.
+
+\subsection{Synthetic Training Data}
+Deep recognisers need many labelled lines. Jaderberg et al. \cite{jaderberg2014synthetic} showed that a recogniser can be trained entirely on rendered text with added noise and distortion, and synthetic pre-training is now standard for scene-text models, including PARSeq \cite{bautista2022parseq}. For Khmer, Buoy et al. \cite{buoy2021khmer} trained a printed-text recogniser on synthetic lines rendered in several fonts. Kong et al. \cite{kong2026universal} note that realistic synthetic data is much harder to produce for handwriting than for print, so for handwriting it is best used for pre-training before fine-tuning on real samples. PARSeq has also been applied to handwritten Indic scripts, which, like Khmer, are Brahmic scripts with stacked consonants, where transfer from printed to handwritten text proved effective \cite{indic_parseq2024}.
+
+\subsection{Khmer Text Recognition}
+Published Khmer OCR work has mostly targeted printed or historical text, and recent results rely on much more data than a typical project has (\textbf{Table~\ref{tab:khmer-ocr}}).
+
+\begin{table*}[ht]
+\caption{Published Khmer text recognition work. Results are those reported by each paper and are not directly comparable with ours, because the data differ.}
+\label{tab:khmer-ocr}
+\centering
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.23\textwidth}}
+\hline\hline
+\textbf{Work} & \textbf{Data} & \textbf{Method} & \textbf{Reported result} \\
+\midrule
+Kong et al. \cite{kong2026universal}, 2026 & Printed, scene and handwritten; 14,168 new handwritten images & CNN + Transformer encoder, CTC and Transformer decoders & CER 6.10\% handwritten (Transformer); 9.52\% with CTC \\
+Nom et al. \cite{nom2025fonts}, 2025 & Printed text in 19 Khmer fonts & Tesseract evaluation & Accuracy depends strongly on the font \\
+Annanurov \cite{annanurov2021compact}, 2021 & Khmer handwritten text & Compact CNN & Recognition rate 93--98\% \\
+Buoy et al. \cite{buoy2021khmer}, 2021 & Printed, synthetic (92,213 lines) & Residual CNN + GRU + attention & CER 1\% (Tesseract 3\%) \\
+Valy et al. \cite{valy2019khmer}, 2019 & Palm-leaf manuscripts & CNN + MDLSTM glyph map + attention & CER 3.80\% \\
+\hline\hline
+\end{tabular}
+\end{table*}
+
+Kong et al. \cite{kong2026universal} show that a Transformer decoder can beat CTC on Khmer handwriting when trained on about 14,000 lines plus synthetic data. It remains open whether this holds with ten times less data. PARSeq has not been studied for modern Khmer handwriting, and no published study compares CTC, attention, Transformer and pretrained recognisers on the same small set of real Khmer handwriting; this paper fills that gap.
+
+% ============================================================
+\section{Methodology}
+\label{sec:method}
+
+\subsection{Task Formulation}
+Given a grayscale image $X$ of one cropped handwritten line, a recogniser outputs a sequence of Unicode characters $\hat{Y} = (\hat{y}_1, \ldots, \hat{y}_T)$ drawn from a vocabulary $V$ built from the training transcriptions. All the models we compare solve this task in one of two ways. CTC models predict a distribution over $V \cup \{\textit{blank}\}$ for each horizontal frame of the image and are trained by summing over every frame alignment $\pi$ that collapses to the target $Y$ once repeated symbols are merged and blanks removed \cite{graves2006ctc}:
+\begin{equation}
+p(Y \mid X) = \sum_{\pi \in \mathcal{B}^{-1}(Y)} \prod_{t=1}^{T'} p(\pi_t \mid X),
+\label{eq:ctc}
+\end{equation}
+where $\mathcal{B}$ is the collapsing function and $T'$ the number of frames. Autoregressive models instead predict one character at a time, each conditioned on the image and the characters already produced, $p(Y \mid X) = \prod_{t} p(y_t \mid y_{<t}, X)$, and stop when they emit an end-of-sequence (EOS) token. Both families are trained by minimising $-\log p(Y \mid X)$. CTC needs only line-level labels and cannot produce more outputs than it has frames, whereas an autoregressive decoder must also learn when to stop, which makes its output length part of what is evaluated.
+
+All transcriptions are normalised to Unicode NFC before training and scoring, and lengths are counted in Unicode code points. A Khmer syllable with a subscript consonant and a dependent vowel is therefore several symbols long, even though it is written as one visual cluster. The characters of the validation and test transcriptions all occur in the training transcriptions, so the CTC models built from the training labels (156 characters) have no unseen symbols.
+
+\subsection{CRNN Trained from Scratch}
+The first model follows the CRNN design of Shi et al. \cite{shi2017crnn}. Each line is converted to grayscale and resized to a height of 64 pixels with its aspect ratio kept, up to a width of 1,280 pixels. Lines in a batch are padded with white to a common width that is a multiple of four, and pixel values are scaled to $[-1, 1]$. A fixed height is used instead of a square resize because stacked subscripts and vowels stay legible only if the line is not shrunk vertically.
+
+A VGG-style CNN with batch normalisation \cite{ioffe2015bn} reduces the height from 64 to 4 and the width by a factor of four, so a line of width $W$ yields $W/4$ feature columns. Two of its four pooling layers halve both dimensions and the last two halve the height only, which keeps the horizontal resolution that CTC needs. Each column of $384 \times 4 = 1{,}536$ values is projected to 256 values and read by a two-layer BiLSTM \cite{hochreiter1997lstm,schuster1997brnn} with 256 units per direction, whose output is classified into 157 classes (156 characters and the blank). Dropout of 0.1 after the last convolution and 0.3 in the projection and recurrent layers regularises the network, which has 6.3 million parameters in total. The bidirectional layer suits Khmer because pre-base vowels are stored after the consonant they are drawn before, so the correct output at one position depends on ink to its right as well as to its left.
+
+Training images are augmented each time they are used, with a random horizontal stretch of 0.85 to 1.15, a small affine transform with probability 0.8 (rotation up to $2^\circ$, translation up to 2\% horizontally and 5\% vertically, scale 0.9 to 1.1 and horizontal shear up to $8^\circ$), a brightness and contrast change of up to 40\% with probability 0.7, and a Gaussian blur with probability 0.3. The CTC loss of Eq.~\eqref{eq:ctc} is computed in 32-bit precision, and inference uses greedy decoding with no lexicon or language model.
+
+\subsection{Fine-Tuned Pretrained Khmer CRNN}
+The second model tests transfer learning. It starts from the published MengHeang Khmer handwritten OCR model \cite{mengheang_khmer_ocr}, a CRNN of the same family: a convolutional feature extractor, a two-layer BiLSTM and a linear layer trained with CTC. Its vocabulary of 241 characters (242 classes with the blank) is loaded from the pretrained configuration and kept unchanged, so that the pretrained output layer can be reused. Two symbols in the training transcriptions, the arrow \texttt{U+2192} and the division sign \texttt{U+00F7}, are not in this vocabulary and are removed from the labels, each occurring once. Labels are also cleaned of selected zero-width characters, and a check confirms that every training and validation line has enough CTC frames for its label.
+
+Images are converted to grayscale, resized to a height of 64 pixels with the aspect ratio kept, normalised and padded to a common width in each batch, following the pretrained model's own preprocessing. No augmentation is applied. All weights are updated during fine-tuning with a small learning rate (Section~\ref{sec:setup}), so that the network adapts to the new handwriting without forgetting what it learned before. The unmodified pretrained model is also evaluated on the same test set, which measures the effect of fine-tuning directly. For both, characters outside the pretrained vocabulary are also removed from the test references, since neither model can produce them, so these two scores are measured on slightly simplified labels.
+
+\subsection{Recurrence-Free CNN + CTC}
+The third model asks whether the recurrent layer is needed at all, following recurrence-free recognisers for Latin handwriting \cite{chaudhary2022easter,coquenet2020gfcn,zhan2021densenet}. Its preprocessing differs from the CRNN's in normalising the background, because the photographed pages vary widely in paper brightness, pen colour and ruling. Each grayscale line is resized to a height of 64 pixels (maximum width 1,024), the paper brightness is estimated by an $11 \times 11$ morphological closing, which removes the dark ink, followed by Gaussian smoothing, and the image is divided by this estimate. Contrast is then stretched from the 0.5th intensity percentile, and the result is inverted so that paper is 0 and ink is 1. Training images receive a random horizontal stretch of 0.85 to 1.15, an affine transform with probability 0.6 (rotation up to $2^\circ$, translation up to 2\% horizontally and 5\% vertically, scale 0.9 to 1.1 and shear up to $6^\circ$), a Gaussian blur with probability 0.2, and a contrast change of $\pm 25\%$.
+
+The feature extractor has six convolutional blocks, each with a $3 \times 3$ convolution, batch normalisation and ReLU, whose channels grow from 16 to 128. As in the CRNN, the first two blocks halve both dimensions and two later blocks halve the height only, so a line of width $W$ yields $W/4$ frames with a height of 4, and spatial dropout of 0.1 follows the height-only pooling layers. Each frame is projected to 128 dimensions and passed through two one-dimensional convolutions with 128 channels and a kernel width of 5, each followed by batch normalisation and ReLU, with dropout of 0.2. These temporal convolutions replace the BiLSTM: each frame sees a fixed window of nine neighbouring frames rather than the whole line. A linear layer maps each frame to the training vocabulary plus the blank, and the model is trained with CTC and decoded greedily. With 0.53 million parameters it is the smallest of the models we compare, twelve times smaller than the CRNN, because it was trained at half its designed width on a CPU (Section~\ref{sec:setup}).
+
+\subsection{ResNet-18 Encoder with a SAR Decoder}
+The fourth model is an attention-based recogniser following Show, Attend and Read \cite{li2019sar}. Lines are converted to grayscale, resized to a height of 96 pixels with Lanczos interpolation and normalised so that ink is positive and background negative. Lines wider than 2,048 pixels after resizing are rejected rather than cropped, and contrast and brightness perturbations are applied during training only. Transcriptions are NFC-normalised with zero-width spaces removed and whitespace collapsed, and are split into 1,111 grapheme-level tokens, including special tokens, built from the training labels.
+
+The encoder is an ImageNet-pretrained ResNet-18 \cite{he2016resnet} adapted to one input channel by averaging the RGB kernels of its first layer. Only the stem and the first two residual stages are kept, giving a 128-channel map at about one-eighth of the input resolution, which a $1 \times 1$ convolution with batch normalisation and ReLU projects to 256 channels. At each decoding step, additive two-dimensional attention scores every spatial location of this map using the hidden state of an LSTM decoder; the weighted context is concatenated with the embedding of the previous token and fed to the LSTM cell, and a linear layer over the hidden state and context produces the token distribution. Embedding and hidden sizes are 256, and the model has 2.48 million parameters. It is trained with token-level cross-entropy under full teacher forcing (the decoder always sees the correct previous token) and decoded greedily until EOS or 256 steps.
+
+\subsection{PARSeq with Synthetic Pre-Training}
+The fifth model is our implementation of PARSeq \cite{bautista2022parseq} in PyTorch, written from the paper rather than taken from the official library. Each line is converted to grayscale, its contrast is stretched with 1\% of the darkest and brightest pixels clipped, and it is resized to a height of 80 pixels. Lines wider than 960 pixels are compressed horizontally to that width, and shorter lines are padded on the right with the estimated paper colour, so every input is $80 \times 960$ pixels with values in $[-1, 1]$. Training images are augmented with random stroke thinning or thickening, an affine transform with probability 0.8 (rotation up to $2^\circ$, scale 0.9 to 1.05 and shear), perspective distortion, brightness and contrast jitter and Gaussian blur.
+
+The encoder is a ViT-Small/16 \cite{dosovitskiy2021vit} initialised with ImageNet weights. The input is repeated to three channels and split into $16 \times 16$ patches, giving a $5 \times 60$ grid of 300 tokens, and its position embeddings are resized to match. Twelve Transformer layers \cite{vaswani2017attention} with drop-path regularisation of 0.1 turn each patch into a 384-dimensional vector. The decoder is a single Transformer layer with 12 heads and two streams: a content stream holding the embeddings of characters already known, and a query stream of learned position queries that each ask which character occupies a given position. Each query attends to the permitted content tokens and to all image patches, and a linear layer predicts one of 156 characters or EOS, with at most 100 output positions. The model has about 24.2 million parameters.
+
+PARSeq is trained with permutation language modelling, an idea from XLNet \cite{yang2019xlnet}. Each label is predicted in $K = 6$ different orders with the same weights: left to right, right to left, and two random permutations with their mirrors, each implemented by an attention mask. The loss is the mean cross-entropy over these orders, with label smoothing of 0.1. Because the decoder has learned to use context from either side, inference first decodes left to right and then refines the output, feeding the first prediction back and predicting every position again from its neighbours on both sides. The number of refinement passes is chosen on the validation set.
+
+A Transformer of this size is unlikely to learn Khmer from 1,606 lines alone, so we generate synthetic training lines on the fly. Their text comes only from the training transcriptions: half are random sequences of training words, and half are pseudo-words of one to six Khmer character clusters, where a cluster is a base character with all its attached subscripts and vowel signs, so a line is never cut inside a cluster. Each line is shaped with HarfBuzz and rasterised with FreeType, which places subscripts below and pre-base vowels to the left correctly, in one of 19 Khmer fonts from Google Fonts, two of them handwriting-style. Random effects then make the line resemble notebook handwriting: a thicker pen, fragments of neighbouring lines, tinted and noisy paper, ruled or grid lines, blue, black or purple ink, and an elastic distortion that makes strokes wobble. Training then proceeds in two stages. The model is first pre-trained on synthetic lines only and then fine-tuned on the real lines mixed with new synthetic ones, which keeps it from memorising the small real set.
+
+\subsection{Netra-OCR Zero-Shot Baseline}
+Our baseline is an external reference: the published Netra-OCR recogniser \cite{netra_ocr}, used exactly as released and never trained on our data. Its published architecture has about 19 million parameters, combining an SE-CNN/Transformer encoder, a BiLSTM that merges overlapping image blocks, and a Transformer decoder. We pin the model revision and package version and verify the SHA-256 hashes of its files before loading. Following its official preprocessing, each line is converted to grayscale, resized to a height of 48 pixels and split into 100-pixel blocks that overlap by 16 pixels, which are decoded block by block with a maximum output length of 512 tokens. Inference runs on a CPU. Its result shows how far an existing Khmer recogniser transfers to new handwriting without adaptation.
+
+\subsection{Evaluation Metrics}
+Our main metric is the corpus character error rate. Let $d_c(Y_i, \hat{Y}_i)$ be the Levenshtein distance, the minimum number of substitutions, deletions and insertions, between the reference and predicted code-point sequences of line $i$. Then
+\begin{equation}
+\mathrm{CER} = \frac{\sum_i d_c(Y_i, \hat{Y}_i)}{\sum_i |Y_i|}.
+\label{eq:cer}
+\end{equation}
+The errors of all lines are summed before dividing, so long lines carry more weight than short ones, and CER is not the mean of the line error rates. The word error rate (WER) is defined in the same way over whitespace-separated words. Both rates can exceed 100\% when a model inserts more symbols than the reference contains. Because Khmer is normally written without spaces between words and its spaces mark phrases, WER measures phrase-level accuracy and is reported only as a secondary metric. We also report exact-match accuracy, the share of lines whose prediction equals the reference after normalisation, which is the strictest measure of whether a line is usable without correction.
+
+% ============================================================
+\section{Experimental Setup}
+\label{sec:setup}
+\subsection{Dataset}
+All experiments use the course dataset \texttt{khmer\_hw\_ocr\_v1.0\_gold}, which contains 2,017 images of single handwritten text lines cropped from photographed pages, each with a transcription produced by double annotation and reviewed where annotators disagreed. A metadata file gives, for every line, the image name, the transcription, its script, a legibility label (\textit{clear} or \textit{partly unclear}), a page identifier and an anonymous writer identifier. The data are provided for course use only and are not redistributed, and no attempt is made to identify writers.
+
+The predefined split assigns 1,606 lines to training, 194 to validation and 217 to testing. A check of the metadata confirms that no writer, page or image appears in more than one split, so validation and test scores measure how well a model reads handwriting from people it has never seen. The training set is predominantly Khmer, with 1,565 Khmer-only lines and small mixed, Latin and other-script subsets, and the test set contains 215 Khmer-only lines, two mixed Khmer--Latin lines and no Latin-only lines. Of the test lines, 186 are labelled clear and 31 partly unclear. After NFC normalisation, transcriptions range from 3 to 97 code points with a mean of about 33. Image widths range from about 70 to 1,713 pixels and heights from 33 to 399 pixels, so the models' resizing to a fixed height changes the scale of different lines considerably.
+
+\subsection{Training and Model Selection Protocol}
+All trained models follow the same protocol. The training split alone is used to fit the weights and to build the vocabulary. After every epoch the model is evaluated on the validation split, and the checkpoint with the lowest validation CER is kept, so no model is judged by its final epoch. Learning-rate schedules and early stopping also watch the validation CER. The test split is evaluated once, with the selected checkpoint, and no setting is changed after seeing the test result. The Netra-OCR baseline is not trained and is evaluated on the same test split only. Because the validation set chooses the checkpoint, validation scores are slightly optimistic, and we treat test scores as the main result.
+
+\subsection{Implementation Details}
+All models are implemented in Python with PyTorch, and \textbf{Table~\ref{tab:settings}} lists their training settings. Every trained model uses the AdamW optimiser \cite{loshchilov2019adamw} and gradient clipping, but the five runs differ in learning rate, batch size, schedule and length, because each was tuned separately by its author on the validation set.
+
+The CRNN from scratch was trained on a Kaggle Tesla T4 GPU. Its learning rate warms up linearly over three epochs and is halved whenever the validation CER has not improved for ten epochs, down to $1/64$ of its initial value, and training stops after 40 epochs without improvement or a three-hour budget. One epoch takes about 11 seconds, so the 243-epoch run took about 45 minutes, and the best checkpoint came from epoch 203.
+
+The pretrained Khmer CRNN was fine-tuned on a CUDA GPU for ten epochs with a constant learning rate a hundred times lower than the CRNN's, $10^{-5}$, so that the pretrained features change slowly, and with a batch size of four. Images are scaled to $[0, 1]$ and padded with white, and no random seed was fixed for this run.
+% TODO (fine-tuned CRNN): training history selects epoch 9 (val CER 13.66%). Confirm that the
+% 14.81% test result came from this run (best_epoch in fine_tuned_test_metrics.csv).
+
+The CNN + CTC model was trained on Google Colab without a GPU. Its notebook therefore fell back to a half-width network of 0.53 million parameters, and each epoch took about three minutes on the CPU. Its learning rate warms up over three epochs and is halved by a plateau scheduler after six epochs without improvement in validation CER, with a minimum of $10^{-6}$. The run reached its limit of 150 epochs, and the best checkpoint came from epoch 137.
+
+The ResNet-18 + SAR model was trained on an NVIDIA GeForce RTX 5060 Ti with full teacher forcing. Its plateau scheduler monitors the validation CER, with a limit of 100 epochs and early-stopping patience of 15. The saved history covers 17 epochs, and the checkpoint with the lowest greedy validation CER came from epoch 2.
+
+PARSeq was trained on a Google Colab Tesla T4 GPU in two stages. Stage 1 trains on synthetic lines only, 8,000 new lines per epoch for 20 epochs (160,000 lines in total). Stage 2 starts from these weights and trains for 80 epochs on the 1,606 real lines mixed with 3,200 new synthetic lines per epoch. Both stages use a one-cycle schedule with 10\% warm-up followed by cosine decay, and the pretrained encoder receives a lower peak learning rate than the decoder so that its ImageNet features are not erased early in training. The full run of 100 epochs took about three hours, the best checkpoint came from epoch 75 of Stage 2, and one refinement pass was selected on the validation set. To understand the effect of synthetic data, PARSeq was also trained on real lines only and with a shorter synthetic schedule, and these runs are compared in Section~\ref{sec:results}.
+
+The Netra-OCR baseline runs on a CPU with its pinned published checkpoint and official preprocessing, and its predictions are scored with the same normalisation and metrics as the other models.
+
+\begin{table*}[ht]
+\caption{Training settings of the five trained models. Netra-OCR is used zero-shot and is not trained. ``Run / best'' gives the number of epochs trained and the epoch of the checkpoint with the lowest validation CER.}
+\label{tab:settings}
+\centering
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}>{\raggedright\arraybackslash}p{0.14\textwidth}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.13\textwidth}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.13\textwidth}>{\raggedright\arraybackslash}p{0.15\textwidth}@{}}
+\hline\hline
+\textbf{Setting} & \textbf{CRNN} & \textbf{Fine-tuned CRNN} & \textbf{CNN + CTC} & \textbf{ResNet-18 + SAR} & \textbf{PARSeq} \\
+\midrule
+Input height (max width) & 64 (1,280) px & 64 px & 64 (1,024) px & 96 (2,048) px & 80 $\times$ 960 px fixed \\
+Parameters & 6.3 M & not reported & 0.53 M & 2.48 M & 24.2 M \\
+Initial weights & random & pretrained Khmer CRNN & random & ImageNet encoder & ImageNet encoder \\
+Learning rate & $10^{-3}$ & $10^{-5}$ & $10^{-3}$ & $3 \times 10^{-4}$ & $10^{-4}$ enc., $5 \times 10^{-4}$ dec. \\
+Weight decay & 0.01 & $10^{-4}$ & 0.01 & $10^{-4}$ & 0.05 \\
+Batch size & 16 & 4 & 16 & 8 & 16 \\
+LR schedule & warm-up, halve on plateau & constant & warm-up, halve on plateau & reduce on plateau & one-cycle, cosine \\
+Epochs run / best & 243 / 203 & 10 / 9 & 150 / 137 & 17 / 2 & 20 + 80 / 75 (Stage 2) \\
+Gradient clipping & 5.0 & 5.0 & 5.0 & 5.0 & 1.0 \\
+Augmentation & yes & none & yes & contrast, brightness & yes + synthetic lines \\
+Hardware & Tesla T4 & CUDA GPU & CPU & RTX 5060 Ti & Tesla T4 \\
+\hline\hline
+\end{tabular*}
+\end{table*}
+
+% ============================================================
+\section{Experimental Results and Discussion}
+\label{sec:results}
+\subsection{Overall Comparison}
+\textbf{Table~\ref{tab:results}} reports the five models and the Netra-OCR baseline on the 217 test lines, together with the unmodified pretrained Khmer CRNN before fine-tuning. The CRNN trained from scratch is the most accurate model, with a test CER of 13.14\% and 12.90\% of lines read exactly. The fine-tuned Khmer CRNN is close behind at 14.81\% CER and 12.44\% exact match, and the recurrence-free CNN + CTC model follows at 20.17\%. All three CTC models therefore read about four out of five characters correctly or better. The models with autoregressive decoders are far weaker: PARSeq reaches 48.31\%, the zero-shot Netra-OCR baseline 50.92\%, and the ResNet-18 + SAR model fails, with a test CER of 233.88\%.
+
+\begin{table*}[ht]
+\caption{Results on the test set (217 lines). CER and WER are corpus rates in percent and can exceed 100\% when a model inserts many symbols; exact match is the percentage of lines read without any error. Lower CER and WER and higher exact match are better. The best value in each column is in bold. ``--'' marks a value that was not computed.}
+\label{tab:results}
+\centering
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.13\textwidth}>{\raggedleft\arraybackslash}p{0.09\textwidth}>{\raggedleft\arraybackslash}p{0.09\textwidth}>{\raggedleft\arraybackslash}p{0.09\textwidth}>{\raggedleft\arraybackslash}p{0.10\textwidth}@{}}
+\hline\hline
+\textbf{Model} & \textbf{Decoder} & \textbf{Val CER} & \textbf{Test CER} & \textbf{Test WER} & \textbf{Exact match} \\
+\midrule
+CRNN from scratch & CTC & \textbf{11.11} & \textbf{13.14} & -- & \textbf{12.90} \\
+Fine-tuned Khmer CRNN & CTC & 13.66 & 14.81 & \textbf{84.59} & 12.44 \\
+\quad pretrained, before fine-tuning & CTC & -- & 22.52 & 96.53 & 6.45 \\
+CNN + CTC (no recurrence) & CTC & 18.54 & 20.17 & 87.28 & -- \\
+PARSeq (synthetic pre-training) & autoregressive & 44.01 & 48.31 & -- & 4.15 \\
+ResNet-18 + SAR & autoregressive & 93.67 & 233.88 & 1,146.05 & 0.00 \\
+\midrule
+\textit{Baseline:} Netra-OCR, zero-shot & autoregressive & -- & 50.92 & 155.88 & 1.38 \\
+\hline\hline
+\end{tabular*}
+\end{table*}
+% TODO (PARSeq): compute test WER from test_predictions.csv (saved to Google Drive).
+% TODO (CRNN): compute test WER from test_predictions.csv.
+
+For every trained model the test CER is a little higher than the validation CER, by 1.2 to 2.0 points for the CTC models. This is expected, because the validation set chose each checkpoint and is therefore slightly optimistic. The gap is small enough that the ranking of the models is the same on both splits.
+
+The high WER across all models indicates that Khmer handwritten text recognition remains challenging, particularly because errors at the character level can significantly affect word-level accuracy. Although the fine-tuned CRNN performs better than the other models, these results show that character-level improvements do not necessarily translate into reliable sentence-level recognition. This highlights the need for further improvements in character recognition, spacing prediction, and language-level consistency to produce more accurate and readable Khmer text, especially across different handwriting styles. 
+
+\subsection{CTC Recognisers}
+The three CTC models were the strongest group, which answers our first research question: with about 1,600 real lines, a compact CTC recogniser trained from scratch is the best choice among those we tested. The CRNN needed only 45 minutes on one GPU and no pretrained weights to reach the best result of all the models we compare.
+
+The CNN + CTC model is 7.0 points behind the CRNN on test CER. Its design removes the BiLSTM, so each output frame sees only a window of nine neighbouring frames, whereas the BiLSTM can use the whole line, including ink to the right of a pre-base vowel. However, the comparison is not controlled. The CNN + CTC run used a network twelve times smaller than the CRNN (0.53 million parameters), because it was trained on a CPU, and its preprocessing and schedule also differ. We therefore cannot attribute the gap to the recurrent layer alone. Both models also over-fit in the same way: the CNN + CTC model reaches a CER of 3.67\% on its own training lines against 18.54\% on validation, and the CRNN's training loss kept falling to 0.027 while its validation CER levelled off at about 11\%. In both cases, selecting the checkpoint by validation CER prevented the over-fitting from damaging the final model.
+
+The CNN + CTC model also reports test CER by legibility. Lines labelled partly unclear (17.00\%) were read slightly better than lines labelled clear (20.71\%). With only 31 partly unclear lines, this difference is within the variation expected from a small sample, and it suggests that the legibility label does not capture what makes a line hard for the model.
+
+\subsection{Transfer Learning}
+Our second research question asks how much a pretrained Khmer model helps. Used as-is, the pretrained CRNN reaches 22.52\% test CER, already better than the CNN + CTC model trained from scratch. Ten epochs of fine-tuning on our data reduce this to 14.81\%, a relative reduction of 34\%, lower WER by 11.94 points and nearly double the exact-match rate. Adapting a pretrained model is therefore clearly worthwhile when one exists.
+
+Fine-tuning did not beat training from scratch, however. The CRNN from scratch is 1.67 points better in CER, and the two models' exact-match rates are almost equal. One reason may be the pretrained model's vocabulary of 241 characters, which was kept so that its output layer could be reused: two symbols in our training labels are missing from it, and the model can never produce them. The fine-tuned model was also trained for only ten epochs, without augmentation and with a very low learning rate, so a longer schedule might close the gap.
+
+The zero-shot Netra-OCR model shows the cost of skipping adaptation altogether. Without any training on our data, it makes errors on about half of all characters (50.92\% CER) and reads only three lines exactly. Its CER is 50.81\% on the 215 Khmer-only lines and 62.86\% on the two mixed lines, a difference too small in sample size to interpret. Published Khmer recognisers, even those trained on handwriting, therefore do not transfer reliably to new writers and page conditions.
+
+\subsection{Autoregressive Decoders}
+The two attention-based models we trained show why autoregressive decoding is hard at this data size. The ResNet-18 + SAR model's test CER of 233.88\% means that its outputs contain far more errors than the reference has characters: it made 16,823 character edits against 7,193 reference characters, and 5,948 word edits against 519 reference words. No line was read exactly, and on 24 of the 217 lines (11.06\%) the decoder reached its limit of 256 steps without producing an end-of-sequence token, repeating short phrases instead. The model was trained with full teacher forcing, so it always saw the correct previous character during training but its own, often wrong, predictions at inference, and its errors compounded. Its training loss kept falling while its greedy validation CER fluctuated and was lowest at epoch 2, which is why such an early checkpoint was selected. We therefore treat this model as a failed baseline, not as evidence that attention cannot work for Khmer.
+
+PARSeq shows that synthetic data can remove the over-fitting that affects a large Transformer recogniser trained on few lines (\textbf{Table~\ref{tab:parseq}}). Trained on the 1,606 real lines alone (v1), it memorised them, reaching a training CER of 5.0\% against 91.2\% on validation. Adding synthetic pre-training and synthetic lines during fine-tuning (v2) closed the gap between the two to 4.9 points, but the model was under-trained. Training for longer with a higher learning rate, a longer synthetic stage, more synthetic lines and label smoothing (v3) gave the best validation CER, 44.1\%, a relative reduction of 52\% compared with v1. Synthetic data alone did not transfer to real handwriting, however. After Stage 1 the validation CER was still 92.7\%, and the model learned to read real lines only during Stage 2.
+
+\begin{table}[ht]
+\caption{Validation results of the PARSeq training configurations. Train CER is measured on 200 fixed training lines without augmentation; the gap (validation minus train) indicates memorisation.}
+\label{tab:parseq}
+\centering
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}>{\raggedright\arraybackslash}p{0.36\columnwidth}rrr@{}}
+\hline\hline
+\textbf{Run} & \textbf{Train} & \textbf{Val} & \textbf{Gap} \\
+ & \textbf{CER} & \textbf{CER} & \\
+\midrule
+v1: real lines only & 5.0 & 91.2 & 86.2 \\
+v2: with synthetic data & 74.5 & 79.4 & 4.9 \\
+v2+: v2 trained longer & $\approx$33 & 56.4 & $\approx$24 \\
+v3 (final) & 28.1 & \textbf{44.1} & 16.0 \\
+\hline\hline
+\end{tabular*}
+\end{table}
+
+PARSeq's iterative refinement helped only a little. One refinement pass lowered the validation CER from 44.88\% (left-to-right decoding only) to 44.01\%, but two and three passes raised it to 60.56\% and 79.07\%. Refinement predicts each character from its neighbours, so when the first prediction is mostly wrong, the context it relies on is wrong too, and further passes reinforce the errors.
+
+Together, these results support the view in the literature that autoregressive Transformer decoders need much more data than we have. Kong et al. \cite{kong2026universal} found that a Transformer decoder beats CTC on Khmer handwriting when trained on about 14,000 real lines plus synthetic data. With ten times fewer real lines, our best autoregressive model, PARSeq, has a test CER 3.7 times that of the CRNN (48.31\% against 13.14\%).
+
+On the test set, PARSeq reached 48.31\% CER and read nine lines (4.15\%) exactly. It is the only trained autoregressive model that beats the zero-shot Netra-OCR baseline, by 2.6 points in CER and with three times as many exact lines. Its test CER is almost the same on clear lines (48.34\%) and partly unclear lines (48.14\%), which again suggests that the legibility label does not capture what makes a line hard. Its test CER is 4.3 points above its validation CER, a wider gap than for the CTC models, consistent with the over-fitting still visible in its 16-point train--validation gap.
+
+\subsection{Error Analysis}
+Our third research question asks which errors remain. The prediction lists of the CRNN, CNN + CTC and PARSeq models show the same main error types.
+
+Look-alike consonants are the most common substitution. Many Khmer consonants differ only by a small stroke, foot or loop, and handwriting at a height of 64 pixels can hide that difference: the CRNN reads \textit{chho} as \textit{no}, \textit{tho} as \textit{co}, and \textit{to} as \textit{mo}, and PARSeq confuses \textit{to} with \textit{ko} and \textit{so} with \textit{to}. Letters also disappear inside stacked clusters. A syllable with a subscript consonant and vowels is several code points packed into a few image columns, and the densest lines need nearly one CTC frame per character (the maximum label-to-frame ratio is 0.78), which leaves little room for the blanks that CTC needs between repeated symbols. As a result, subscripts and the second letter of a cluster are often dropped, and rare clusters are dropped or replaced more often still.
+
+Digits, Latin symbols and punctuation are read poorly, because they are rare in the training labels: the CRNN reads ``300'' as ``8'' and a short Khmer word as the number ``153''. Spaces are also unreliable, which is unsurprising because Khmer spaces mark phrases and writers place them inconsistently. Short lines have the highest line error rates: seven of the CRNN's ten worst test lines have 21 or fewer characters, where one wrong character costs 5\% or more of the line and the BiLSTM has little context. The corpus CER weights these short lines less than long ones.
+
+PARSeq adds two errors of its own. It often repeats a character two or three times, because its decoder loses track of its position along long lines and predicts the same character for neighbouring positions. It also often drops the base consonant before a pre-base vowel, outputting only the vowel, which matches the difficulty that these vowels are drawn to the left of the consonant but stored after it.
+
+Many of these errors keep the overall shape of the word, so a character-level language model or a lexicon used during decoding could repair some of them. None of our models uses one.
+
+\subsection{Reproducibility Issues}
+Because the five models were built by different team members, comparing them exposed several inconsistencies that affect how the results should be read. The SAR model's selected checkpoint has a validation CER of 93.67\% in its training history but 148.72\% in a later evaluation of the same checkpoint, a discrepancy that a rerun with one evaluator and a pinned environment is needed to explain. The fine-tuned CRNN has three records that disagree: its report names epoch 8 in one place and epoch 10 (validation CER 13.52\%) in another, while the saved training history, which we use here, selects epoch 9 (13.66\%). Because this run fixed no random seed, each rerun gives slightly different values, and the test result cannot yet be tied to one checkpoint with certainty. The CNN + CTC report describes a full-width network, while the run that produced its results used the half-width fallback.
+
+More generally, every model was trained once, with one random seed, and with its own preprocessing, schedule and hardware, so differences of about one point in CER, such as that between the two CRNNs, should not be over-interpreted. Only two models report inference time, measured on different devices (35.87 ms per line for SAR on a GPU and 41.01 ms for Netra-OCR on a CPU), so we make no claim about speed. A fully controlled comparison would fix the preprocessing, input height, number of epochs and hardware, and would repeat each run with several seeds.
+
+% ============================================================
+\section{Conclusion}
+\label{sec:conclusion}
+We compared five recognisers and a zero-shot baseline for Khmer handwritten text lines on one writer-disjoint dataset of 2,017 real lines, of which only 1,606 were available for training. In answer to our first research question, compact CTC models are the best choice at this data size. A CRNN with 6.3 million parameters, trained from scratch in 45 minutes on one GPU, reached a test CER of 13.14\% and read 12.90\% of lines exactly, the best result of all the models we compare. The two other CTC models followed at 14.81\% and 20.17\%, while every autoregressive model was far behind: PARSeq reached 48.31\%, the zero-shot Netra-OCR baseline 50.92\%, and the ResNet-18 + SAR model failed through runaway insertions.
+
+For our second research question, adapting a pretrained Khmer model helps considerably but does not beat training from scratch. Fine-tuning reduced the pretrained CRNN's test CER from 22.52\% to 14.81\%, a relative reduction of 34\%, yet it remained 1.67 points behind the CRNN trained only on our data. Using a published model without adaptation was not enough: Netra-OCR misread about half of all characters. Our synthetic data generator showed a further way to use data efficiently, removing the severe over-fitting of a 24-million-parameter Transformer trained on our lines, but synthetic lines rendered from fonts did not on their own teach the model to read real handwriting.
+
+For our third research question, the remaining errors are largely specific to the Khmer script. The models confuse consonants that differ only by a small stroke, drop subscripts and other letters inside stacked clusters, misread rare digits, symbols and spaces, and perform worst on short lines. PARSeq adds repeated characters and drops base consonants that precede pre-base vowels. Even the best model makes about four errors in a typical 33-character line, so its output still needs correction before practical use.
+
+These conclusions have limits. The dataset is small and comes from one source, and its test set contains almost no Latin text. Each model was trained once, with one random seed and with its own preprocessing, schedule and hardware, so small differences, such as that between the two CRNNs, are not conclusive, and the CNN + CTC model was trained at half its designed width. WER and exact match are missing for some models, and inference speed was measured for only two.
+
+Several directions follow from these results. A controlled rerun of the leading models with shared preprocessing, a common number of epochs and several seeds would confirm the ranking and isolate the effect of the BiLSTM. More real handwriting, including the 14,168 lines released by Kong et al. \cite{kong2026universal}, together with more realistic synthetic handwriting, is the most promising way to reduce over-fitting and may let Transformer decoders overtake CTC, as they do with larger data. Decoding with a character language model or lexicon could repair many of the near-miss errors we observed, and taller input images could keep subscripts and small vowel marks legible. Finally, cluster-level metrics would measure errors in the units Khmer readers actually see.
+
+\section*{Acknowledgment}
+The authors thank the Cambodia Academy of Digital Technology (CADT) for the course dataset.
+
+\begin{thebibliography}{00}
+\bibitem{microsoft_khmer} Microsoft, ``Developing OpenType fonts for Khmer script,'' Microsoft Typography Documentation. [Online]. Available: \url{https://learn.microsoft.com/en-us/typography/script-development/khmer}
+
+\bibitem{valy2019khmer} D. Valy, M. Verleysen, and S. Chhun, ``Text recognition on Khmer historical documents using glyph class map generation with encoder-decoder model,'' in \textit{Proc. Int. Conf. Pattern Recognit. Appl. Methods (ICPRAM)}, 2019.
+
+\bibitem{buoy2021khmer} R. Buoy, S. Kor, and N. Taing, ``An end-to-end Khmer optical character recognition using sequence-to-sequence with attention,'' 2021, \textit{arXiv:2106.10875}.
+
+\bibitem{nom2025fonts} V. Nom, S. Bakkali, M. M. Luqman, M. Coustaty, and J.-M. Ogier, ``Evaluating the impact of Khmer font types on text recognition,'' 2025, \textit{arXiv:2506.23963}.
+
+\bibitem{kong2026universal} M. Kong, R. Buoy, S. Chenda, N. Taing, M. Iwamura, and K. Kise, ``Towards universal Khmer text recognition,'' 2026, \textit{arXiv:2603.00702}.
+
+\bibitem{graves2006ctc} A. Graves, S. Fern\'{a}ndez, F. Gomez, and J. Schmidhuber, ``Connectionist temporal classification: Labelling unsegmented sequence data with recurrent neural networks,'' in \textit{Proc. 23rd Int. Conf. Mach. Learn. (ICML)}, Pittsburgh, PA, USA, 2006, pp. 369--376, doi: 10.1145/1143844.1143891.
+
+\bibitem{shi2017crnn} B. Shi, X. Bai, and C. Yao, ``An end-to-end trainable neural network for image-based sequence recognition and its application to scene text recognition,'' \textit{IEEE Trans. Pattern Anal. Mach. Intell.}, vol. 39, no. 11, pp. 2298--2304, Nov. 2017, doi: 10.1109/TPAMI.2016.2646371.
+
+\bibitem{li2019sar} H. Li, P. Wang, C. Shen, and G. Zhang, ``Show, attend and read: A simple and strong baseline for irregular text recognition,'' in \textit{Proc. AAAI Conf. Artif. Intell.}, vol. 33, 2019, pp. 8610--8617.
+
+\bibitem{li2023trocr} M. Li \textit{et al.}, ``TrOCR: Transformer-based optical character recognition with pre-trained models,'' in \textit{Proc. AAAI Conf. Artif. Intell.}, vol. 37, 2023.
+
+\bibitem{bautista2022parseq} D. Bautista and R. Atienza, ``Scene text recognition with permuted autoregressive sequence models,'' in \textit{Proc. Eur. Conf. Comput. Vis. (ECCV)}, Tel Aviv, Israel, 2022, doi: 10.1007/978-3-031-19815-1\_11.
+
+\bibitem{hochreiter1997lstm} S. Hochreiter and J. Schmidhuber, ``Long short-term memory,'' \textit{Neural Comput.}, vol. 9, no. 8, pp. 1735--1780, Nov. 1997, doi: 10.1162/neco.1997.9.8.1735.
+
+\bibitem{schuster1997brnn} M. Schuster and K. K. Paliwal, ``Bidirectional recurrent neural networks,'' \textit{IEEE Trans. Signal Process.}, vol. 45, no. 11, pp. 2673--2681, Nov. 1997.
+
+\bibitem{puigcerver2017mdlstm} J. Puigcerver, ``Are multidimensional recurrent layers really necessary for handwritten text recognition?'' in \textit{Proc. 14th IAPR Int. Conf. Document Anal. Recognit. (ICDAR)}, Kyoto, Japan, 2017.
+
+\bibitem{moysset2018twodlstm} B. Moysset and R. Messina, ``Are 2D-LSTM really dead for offline text recognition?'' 2018, \textit{arXiv:1811.10899}.
+
+\bibitem{chaudhary2022easter} K. Chaudhary and R. Bali, ``Easter2.0: Improving convolutional models for handwritten text recognition,'' 2022, \textit{arXiv:2205.14879}.
+
+\bibitem{coquenet2020gfcn} D. Coquenet, C. Chatelain, and T. Paquet, ``Recurrence-free unconstrained handwritten text recognition using gated fully convolutional network,'' 2020, \textit{arXiv:2012.04961}.
+
+\bibitem{zhan2021densenet} H. Zhan, S. Lyu, Y. Lu, and U. Pal, ``DenseNet-CTC: An end-to-end RNN-free architecture for context-free string recognition,'' \textit{Comput. Vis. Image Underst.}, vol. 204, Art. no. 103168, 2021, doi: 10.1016/j.cviu.2021.103168.
+
+\bibitem{vaswani2017attention} A. Vaswani \textit{et al.}, ``Attention is all you need,'' in \textit{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol. 30, 2017.
+
+\bibitem{dosovitskiy2021vit} A. Dosovitskiy \textit{et al.}, ``An image is worth 16x16 words: Transformers for image recognition at scale,'' in \textit{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2021.
+
+\bibitem{yang2019xlnet} Z. Yang \textit{et al.}, ``XLNet: Generalized autoregressive pretraining for language understanding,'' in \textit{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol. 32, 2019.
+
+\bibitem{baek2019comparison} J. Baek \textit{et al.}, ``What is wrong with scene text recognition model comparisons? Dataset and model analysis,'' in \textit{Proc. IEEE/CVF Int. Conf. Comput. Vis. (ICCV)}, Seoul, South Korea, 2019.
+
+\bibitem{he2016resnet} K. He, X. Zhang, S. Ren, and J. Sun, ``Deep residual learning for image recognition,'' in \textit{Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)}, Las Vegas, NV, USA, 2016, pp. 770--778.
+
+\bibitem{mengheang_khmer_ocr} MengHeang, ``Khmer handwritten OCR,'' Hugging Face model repository. [Online]. Available: \url{https://huggingface.co/mengheang/khmer-handwritten-ocr}
+
+\bibitem{netra_ocr} Netra-Lab, ``Netra-OCR (recognition-blockwise variant, revision 04cb751),'' Hugging Face model repository; Python package netra-ocr 1.4.0.
+
+\bibitem{jaderberg2014synthetic} M. Jaderberg, K. Simonyan, A. Vedaldi, and A. Zisserman, ``Synthetic data and artificial neural networks for natural scene text recognition,'' 2014, \textit{arXiv:1406.2227}.
+
+\bibitem{indic_parseq2024} ``Enhancing accuracy of Indic handwritten text recognition,'' IIIT Hyderabad (CVIT), 2024. % TODO: verify authors and venue
+
+\bibitem{annanurov2021compact} B. Annanurov, ``A compact deep learning model for Khmer handwritten text recognition,'' \textit{IAES Int. J. Artif. Intell. (IJ-AI)}, 2021.
+
+\bibitem{ioffe2015bn} S. Ioffe and C. Szegedy, ``Batch normalization: Accelerating deep network training by reducing internal covariate shift,'' in \textit{Proc. 32nd Int. Conf. Mach. Learn. (ICML)}, Lille, France, 2015.
+
+\bibitem{loshchilov2019adamw} I. Loshchilov and F. Hutter, ``Decoupled weight decay regularization,'' in \textit{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2019.
+
+\end{thebibliography}
+
+\end{document}
